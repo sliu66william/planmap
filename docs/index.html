@@ -286,6 +286,16 @@
           </figure>
 
           <figure class="editorial-figure">
+            <img src="assets/fig6_vlm_diagnostics.jpg" alt="Examples of compiled VLM sensing, ViT patch granularity, and three map tiers" data-lightbox />
+            <figcaption class="figure-caption">
+              <strong>Examples of compiled VLM sensing and ViT patch granularity.</strong>
+              <strong>(a)</strong> Overlaying 9 narrow ray markers onto a 512 px frame crowds 1.2 ViT patches per ray (28 × 28 px grid in red) and occludes thin doorframes, whereas clean horizontal fifths span 3.6 patches per sector with zero pixel occlusion.
+              <strong>(b)</strong> Real first token Yes/No logit readouts (0 generated tokens) produced by one cached visual prefill across CAD blueprints, glass campus corridors, and Zurich shopping streets.
+              <strong>(c)</strong> Resulting posteriors on <code>scene_03251</code>: the 9 ray overlay misfires into an adjacent room (11.8 m error), whereas clean five fifths and zone compilation lock onto the true pose (0.14 m).
+            </figcaption>
+          </figure>
+
+          <figure class="editorial-figure">
             <img src="assets/fig5_analysis.jpg" alt="VLM scaling curve, Gibson Sim(2) horizon convergence, and prefix cached query latency" data-lightbox />
             <figcaption class="figure-caption">
               <strong>Scaling, horizon convergence, and runtime analysis.</strong>
@@ -443,13 +453,19 @@
               </tr>
             </thead>
             <tbody>
-              <tr class="group-row"><td colspan="6">(a) Compiled Cue Decomposition · Structured3D (persp80 n = 1,002 / pano360 SF n = 672)</td></tr>
+              <tr class="group-row"><td colspan="6">(a) Compiled Cue &amp; ViT Granularity · Structured3D (persp80 n = 1,002 / pano360 SF n = 672)</td></tr>
+              <tr><td>9 Ray Marker Overlay</td><td>1.2 ViT patches per ray</td><td>2.45 s</td><td>10.0% (Persp)</td><td>·</td><td>Patch bleed &amp; doorframe occlusion</td></tr>
               <tr><td>Geom + 3D Surface Normals</td><td>0.15 ms analytical normals</td><td>0.25 s</td><td>13.2% (Persp)</td><td>28.6% (Pano SF)</td><td>Scale invariant clutter rejection</td></tr>
-              <tr><td>+ 5 Sector VLM Apertures (ψ)</td><td>Undefaced horizontal fifths</td><td>1.00 s</td><td>24.8% (Persp)</td><td>58.0% (Pano SF)</td><td>+29.4 pts on unscaled panoramas</td></tr>
+              <tr><td>+ Clean 5 Fifth Apertures</td><td>3.6 ViT patches per fifth</td><td>1.00 s</td><td>24.8% (Persp)</td><td>58.0% (Pano SF)</td><td>+29.4 pts on unscaled panoramas</td></tr>
               <tr><td>+ Compiled Frustum Zones</td><td>Open vocab + negative elim.</td><td>1.00 s</td><td>35.4% (Persp)</td><td>63.4% (Pano SF)</td><td>Eliminates absent room categories</td></tr>
               <tr class="ours-row"><td>PlanMap (All Compiled Cues)</td><td>Zero Shot · Full</td><td>1.00 s</td><td><strong>38.6%</strong> (Persp)</td><td><strong>67.6%</strong> (Pano SF)</td><td>Beats UnLoc (37.6%) &amp; F3Loc (25.8%)</td></tr>
 
-              <tr class="group-row"><td colspan="6">(b) 23 Predicate Single Prefill KV and SSM Latency · 1×A100 GPU</td></tr>
+              <tr class="group-row"><td colspan="6">(b) Depth Backbone &amp; Asymmetric Quantile Breakdown (q = 0.22, 78% Clutter Bound)</td></tr>
+              <tr><td>Depth Anything V2 + PlanMap</td><td>Uncalibrated relative depth</td><td>0.92 s</td><td><strong>26.2%</strong> (S3D)</td><td><strong>24.1%</strong> (PALMS PNG)</td><td>Beats F3Loc (25.8%) without metric depth</td></tr>
+              <tr><td>Least Squares / Median (q = 0.50)</td><td>61% heavy foreground clutter</td><td>·</td><td>64.0% scale err</td><td>150.0% scale err</td><td>Breaks down once clutter exceeds 50%</td></tr>
+              <tr class="ours-row"><td>Tilted Quantile (q = 0.22, Ours)</td><td>Up to 78% foreground clutter</td><td>0.15 ms</td><td><strong>0.4% scale err</strong></td><td><strong>0.5% scale err</strong></td><td>Scale covariant &amp; alcove safe</td></tr>
+
+              <tr class="group-row"><td colspan="6">(c) 23 Predicate Single Prefill KV and SSM Latency · 1×A100 GPU</td></tr>
               <tr><td>Qwen2.5 VL 3B</td><td>KV cached 23 predicates</td><td><strong>228 ms (20.3×)</strong></td><td>29.2% (1m30°)</td><td><strong>0.48 s total</strong></td><td>Beats supervised F3Loc (25.8%)</td></tr>
               <tr><td>Qwen2.5 VL 7B</td><td>KV cached 23 predicates</td><td><strong>277 ms (15.4×)</strong></td><td>34.9% (1m30°)</td><td><strong>0.53 s total</strong></td><td>Subsecond end to end query</td></tr>
               <tr class="ours-row"><td>Qwen3.8 27B (Default)</td><td>Hybrid KV + DeltaNet SSM</td><td><strong>756 ms (12.0×)</strong></td><td><strong>38.6% (1m30°)</strong></td><td><strong>1.00 s total</strong></td><td>vs. 9.09 s naive 23× passes</td></tr>

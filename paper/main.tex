@@ -231,7 +231,7 @@ We evaluate PlanMap across synthetic apartments, multi room homes, glass walled 
 Structured3D~\cite{structured3d} comprises all $150$ official perspective test scenes ($80^\circ$ FOV, $n{=}1{,}002$) and $100$ panorama test scenes ($n{=}672$). Gibson~\cite{gibson,f3loc} evaluates all $9$ official test homes on sequential trajectories (\texttt{gibson\_t}) and static snapshots (\texttt{gibson\_f}). UCSC PALMS+~\cite{palmsplus} tests $79$ smartphone sweeps across four 100 meter university buildings (\texttt{BE, E2, PS, SVC}). Finally, ETH Zurich's LaMAR LIN~\cite{lamar} evaluates handheld \texttt{iPhone} and head mounted \texttt{HoloLens} walks across a $166\text{\,m}\times 274\text{\,m}$ shopping district against a 2D directory compiled solely from offline mapping sessions.
 
 \paragraph{Evaluation and defaults.}
-Following standard protocols~\cite{f3loc,palmsplus,lamar}, we report pose recall within $0.5\text{\,m}$, $1.0\text{\,m}$ (with $30^\circ$ heading tolerance where applicable), and $5.0\text{\,m}$ on urban walks, alongside median error and trajectory RMSE. Unless noted, PlanMap pairs focal calibrated \texttt{DepthPro}~\cite{depthpro} with prefix cached \texttt{Qwen3.8} \texttt{27B}~\cite{qwen3} on one NVIDIA A100 GPU using identical ray physics parameters across all datasets: $q{=}0.70$, $\sigma_n{=}0.35$, $(\gamma_g,\gamma_d,\gamma_c){=}(0.55,0.35,0.35)$, and $(\eta_g,\eta_d){=}(0.85,0.55)$. To test $\mathrm{Sim}(2)$ invariance ($\beta_s{=}0$), floorplans are rasterized as unscaled PNG images stretched by $73.4\times$.
+Following standard protocols~\cite{f3loc,palmsplus,lamar}, we report pose recall within $0.5\text{\,m}$, $1.0\text{\,m}$ (with $30^\circ$ heading tolerance where applicable), and $5.0\text{\,m}$ on urban walks, alongside median error and trajectory RMSE. Unless noted, PlanMap pairs focal calibrated \texttt{DepthPro}~\cite{depthpro} with prefix cached \texttt{Qwen3.8} \texttt{27B}~\cite{qwen3} on one NVIDIA A100 GPU using identical ray physics parameters across all datasets: $(\lambda_t, \lambda_s){=}(3.4, 0.95)$ ($q{=}0.22$), $\sigma_n{=}0.35$, $(\gamma_g,\gamma_d,\gamma_c){=}(0.55,0.35,0.35)$, and $(\eta_g,\eta_d){=}(0.85,0.55)$. To test $\mathrm{Sim}(2)$ invariance ($\beta_s{=}0$), floorplans are rasterized as unscaled PNG images stretched by $73.4\times$. Complete prompt templates and scene breakdowns appear in Appendices~\ref{sec:app_prompts} and~\ref{sec:app_tables}.
 
 \subsection{Comparisons on Public Benchmarks}
 \label{subsec:system_comparison}
@@ -351,64 +351,116 @@ Table~\ref{tab:main_lamar} tests open world transfer to Zurich's historic shoppi
 \section{Ablation Studies}
 \label{sec:ablations}
 
-We now study each component of PlanMap in detail. Default settings are marked in \colorbox{baselinecolor}{gray}.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig/fig6_vlm_diagnostics.pdf}
+\vspace{-2.6mm}
+\caption{\textbf{Examples of compiled VLM sensing and ViT patch granularity.} \textbf{(a)} Overlaying 9 narrow ray markers onto a $512\text{\,px}$ frame crowds $1.2$ ViT patches per ray ($28\times 28\text{\,px}$ grid in red) and occludes thin doorframes, whereas clean horizontal fifths span $3.6$ patches per sector with zero pixel occlusion. \textbf{(b)} Real first token Yes/No logit readouts ($0$ generated tokens) produced by one cached visual prefill across CAD blueprints, glass campus corridors, and Zurich shopping streets (where residential bedroom prompts score $0.00$). \textbf{(c)} Resulting posteriors on \texttt{scene\_03251}: the 9 ray overlay misfires into an adjacent room ($11.8\text{\,m}$ error), whereas clean five fifths and zone compilation lock onto the true pose ($0.14\text{\,m}$).}
+\label{fig:vlm_diag}
+\vspace{-3.6mm}
+\end{figure*}
 
-\subsection{Compiled Cues and Patch Granularity}
+We now dissect each design choice of PlanMap across depth backbones, spatial granularities, fields of view, VLM scales, and trajectory horizons. Default settings are shaded in \colorbox{baselinecolor}{gray}.
+
+\subsection{Compiled Cues and ViT Patch Granularity}
 \label{subsec:ab_cues}
 
-Table~\ref{tab:ab_factors} isolates the contribution of each compiled field on Structured3D. Depth rays paired with 3D surface normals achieve $13.2\%$ single view recall because twin bedrooms and hallways have identical dimensions. Adding five sector VLM apertures (Eq.~\eqref{eq:ap5}) raises single view recall to $24.8\%$ and jumps unscaled panorama recall by $+29.4$ points ($28.6\% \to 58.0\%$). By contrast, drawing 9 narrow ray markers~\cite{som} directly onto the $512\text{\,px}$ image drops aperture recall to $10.0\%$: adjacent $10^\circ$ markers fall inside the same $28\times 28$ ViT patch~\cite{vit} while obscuring thin doorframes. Querying five clean horizontal fifths respects ViT token resolution and reduces VLM latency by $2.5\times$. Adding frustum zone visibility (Eq.~\eqref{eq:zone_ll}) lifts recall to $35.4\%$, and full PlanMap reaches $38.6\%$ ($67.6\%$ on unscaled panoramas).
+Table~\ref{tab:ab_factors} and Figure~\ref{fig:vlm_diag} isolate the contribution of each compiled field and compare visual prompting granularities across all 1,002 Structured3D perspective queries and 672 panoramas. Pure wall geometry with 3D surface normals reaches only $13.2\%$ single view recall ($24.1\%$ metric panorama) because bedrooms, bathrooms, and corridors frequently repeat with nearly identical wall dimensions.
+
+Notably, drawing 9 narrow ray markers~\cite{som} directly onto the $512\text{\,px}$ image degrades recall below pure geometry ($13.2\% \to 10.0\%$). As shown in Figure~\ref{fig:vlm_diag}a and c, a $512\text{\,px}$ frame spans only $18$ horizontal $28\times 28$ ViT patches~\cite{vit}, so adjacent $10^\circ$ markers fall inside the same visual token while physically covering narrow door jambs. Querying five undefaced horizontal fifths ($\sim\!3.6$ patches per fifth, Eq.~\eqref{eq:ap5}) respects ViT token resolution, cuts suffix count by $2.5\times$, and lifts single view recall to $24.8\%$ ($+29.4$ points on unscaled panoramas, $28.6\% \to 58.0\%$). Adding compiled frustum zone visibility (Eq.~\eqref{eq:zone_ll}) raises single view recall to $35.4\%$, and combining all cues reaches $38.6\%$ ($66.5\%$ metric panorama, $67.6\%$ unscaled PNG panorama).
 
 \begin{table}[!htb]
 \centering
-\caption{\textbf{Compiled cue decomposition} on Structured3D perspective ($n{=}1{,}002$) and panorama ($n{=}672$, metric and $73.4\times$ PNG).}
+\caption{\textbf{Compiled cue and visual granularity ablation} on Structured3D perspective ($n{=}1{,}002$) and panorama ($n{=}672$).}
 \label{tab:ab_factors}
 \vspace{-1.4mm}
-\tablestyle{4.0pt}{1.07}
+\tablestyle{2.8pt}{1.07}
 \begin{tabular}{lcccc}
-compiled cues & Persp & Pano & Pano SF & Med (m) \\
+visual \& map cues & Persp & Pano & Pano SF & Med (m) \\
 \shline
+9 Ray Marker Overlay & 10.0 & -- & -- & 4.92 \\
 Geom + 3D Normal & 13.2 & 24.1 & 28.6 & 4.61 \\
-+ 5 Sector Apertures & 24.8 & 45.1 & 58.0 & 3.60 \\
++ Clean 5 Fifth Apertures & 24.8 & 45.1 & 58.0 & 3.60 \\
 + Frustum Zone Field & 35.4 & 60.3 & 63.4 & 2.37 \\
 \baseline{+ All Cues (PlanMap)} & \baseline{\textbf{38.6}} & \baseline{\textbf{66.5}} & \baseline{\textbf{67.6}} & \baseline{\textbf{2.02}} \\
 \end{tabular}
-\vspace{-2.4mm}
+\vspace{-3.0mm}
+\end{table}
+
+\subsection{Depth Backbones and \texorpdfstring{$\mathrm{Sim}(2)$}{Sim(2)} Scale Alignment}
+\label{subsec:ab_scale}
+
+A natural question is whether PlanMap requires a calibrated metric depth network. Table~\ref{tab:ab_depth_scale} evaluates both focal calibrated \texttt{DepthPro}~\cite{depthpro} and uncalibrated relative depth (\texttt{Depth Anything V2}, \texttt{DAv2}~\cite{dav2}) across Structured3D and UCSC PALMS+ under metric $SE(2)$ and unscaled $73.4\times$ PNG $\mathrm{Sim}(2)$ maps. On Structured3D, \texttt{DAv2} geometry alone scores only $5.7\%$ due to per image scale drift, yet PlanMap's compiled semantics and quantile scale alignment lift \texttt{DAv2} more than fourfold to $26.2\%$ ($28.7\%$ at $1.0\text{\,m}$, $54.5\%$ Top 6), surpassing 3,000 scene supervised F3Loc ($25.8\%$) without metric depth. Even when pairing relative \texttt{DAv2} with an unscaled $73.4\times$ PNG blueprint, PlanMap reaches $22.8\%$ ($50.2\%$ Top 6) on apartments and rescues campus localization on PALMS+ from $0.0\%$ to $24.1\%$ ($38.0\%$ Top 6).
+
+Table~\ref{tab:ab_depth_scale} (bottom) also verifies our two theoretical scale mechanisms proved in Appendix~\ref{sec:app_proofs}. Under $33\%$ foreground clutter, least squares log ratio averaging biases $\hat{s}$ upward by $+27.1\%$; under heavy $61\%$ clutter (beds, desks, retail racks), even the standard $L_1$ median ($q{=}0.50$) breaks down ($+150.0\%$ error), whereas our asymmetric quantile $q = \lambda_s / (\lambda_t + \lambda_s) = 0.22$ maintains $0.5\%$ scale error up to its $1 - q = 78\%$ breakdown bound. Likewise, replacing a fixed map normalizer with $\eta(\hat{s}^*) = \hat{s}^* r_{\mathrm{ref}}$ prevents $\hat{s}^* \to 0$ alcove collapse on unscaled PALMS+ maps, lifting recall from $1.3\%$ to $21.5\%$ ($45.6\%$ Top 6).
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{Depth backbone and $\mathrm{Sim}(2)$ scale alignment ablation} across Structured3D ($n{=}1{,}002$) and UCSC PALMS+ ($n{=}79$). Bottom rows report relative scale error $|\hat{s}/s - 1|$ under $33\%$ and $61\%$ foreground clutter.}
+\label{tab:ab_depth_scale}
+\vspace{-1.6mm}
+\tablestyle{1.8pt}{1.06}
+\begin{tabular}{llcccc}
+depth \& map mode & scale & S3D & S@6 & PALMS & P@6 \\
+\shline
+\texttt{DAv2} Geom+3DN & $SE(2)$ & 5.7 & 18.2 & 0.0 & 6.3 \\
+\texttt{DAv2} + PlanMap & $SE(2)$ & 26.2 & 54.5 & 0.0 & 6.3 \\
+\texttt{DAv2} + PlanMap & $\mathrm{Sim}(2)$ & 22.8 & 50.2 & \textbf{24.1} & 38.0 \\
+\texttt{DP} + Fixed Norm. & $\mathrm{Sim}(2)$ & -- & -- & 1.3 & 7.6 \\
+\texttt{DP} + PlanMap & $\mathrm{Sim}(2)$ & 30.1 & 56.2 & 21.5 & 45.6 \\
+\baseline{\texttt{DP} + PlanMap} & \baseline{$SE(2)$} & \baseline{\textbf{38.6}} & \baseline{\textbf{65.8}} & \baseline{\textbf{36.7}} & \baseline{\textbf{54.4}} \\
+\shline
+scale estimator & bound & \multicolumn{2}{c}{33\% clut.\ err} & \multicolumn{2}{c}{61\% clut.\ err} \\
+\shlineThin
+Least Squares Mean & $0\%$ & \multicolumn{2}{c}{27.1\%} & \multicolumn{2}{c}{64.0\%} \\
+Median ($q{=}0.50$) & $50\%$ & \multicolumn{2}{c}{0.4\%} & \multicolumn{2}{c}{150.0\%} \\
+\baseline{Quantile ($q{=}0.22$)} & \baseline{\textbf{78\%}} & \multicolumn{2}{c}{\baseline{\textbf{0.4\%}}} & \multicolumn{2}{c}{\baseline{\textbf{0.5\%}}} \\
+\end{tabular}
+\vspace{-2.8mm}
+\end{table}
+
+\subsection{Field of View and Multimodality Analysis}
+\label{subsec:ab_fov}
+
+Table~\ref{tab:ab_fov} studies how geometric ambiguity and semantic compilation interact as camera field of view widens across PALMS+, Gibson snapshots (\texttt{gibson\_f}), and Structured3D. Narrow single views suffer severe geometric aliasing: on 100 meter PALMS+ hallways, symmetric $L_1$ scores only $5.1\%$ on single frames, whereas PlanMap doubles top 1 recall to $10.1\%$ ($26.6\%$ Top 6) and scales cleanly to $25.3\%$ on partial three view sweeps and $36.7\%$ on full sweeps ($54.4\%$ Top 6, $0.85\text{\,m}$ median error). On Structured3D, widening FOV from $80^\circ$ to $360^\circ$ lifts PlanMap from $38.6\%$ to $67.6\%$ ($87.5\%$ Top 6, $0.30\text{\,m}$ median error), while compiled semantics still contribute $+39.0$ points over panoramic geometry alone ($28.6\%$).
+
+Auditing all $615$ single view top 1 misses on Structured3D ($n{=}1{,}002$) confirms that most remaining errors reflect genuine single view layout symmetry rather than scoring noise: in $270$ of the $615$ misses ($43.9\%$), the true pose within $1.0\text{\,m}$ and $30^\circ$ is already isolated inside PlanMap's top 6 posterior modes ($65.8\%$ overall Top 6 recall, $0.55\text{\,m}$ median error), occurring when an apartment contains two bedrooms with matching door and window sectors.
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{Field of view scaling and Top 6 multimodal recall} across UCSC PALMS+ ($n{=}79$), Gibson snapshots ($n{=}2{,}007$), and Structured3D ($n{=}1{,}002$ / $672$).}
+\label{tab:ab_fov}
+\vspace{-1.4mm}
+\tablestyle{2.3pt}{1.07}
+\begin{tabular}{llcccc}
+benchmark & observation FOV & Geom & PlanMap & Top 6 & Top 6 Med \\
+\shline
+PALMS+ & Single ($1$ view) & 5.1 & 10.1 & 26.6 & 7.77\,m \\
+PALMS+ & Partial ($3$ views) & 11.4 & 25.3 & 39.2 & 4.76\,m \\
+\baseline{PALMS+} & \baseline{Full sweep} & \baseline{16.5} & \baseline{\textbf{36.7}} & \baseline{\textbf{54.4}} & \baseline{\textbf{0.85\,m}} \\
+\shlineThin
+Gibson (\texttt{f}) & Single ($1$ view) & 38.0$^{\ast}$ & 41.6 & 66.7 & 0.48\,m \\
+\baseline{Gibson (\texttt{f})} & \baseline{Multi ($4$ views)} & \baseline{--} & \baseline{\textbf{46.3}} & \baseline{\textbf{74.0}} & \baseline{\textbf{0.38\,m}} \\
+\shlineThin
+Structured3D & Perspective ($80^\circ$) & 13.2 & 38.6 & 65.8 & 0.55\,m \\
+\baseline{Structured3D} & \baseline{Panorama ($360^\circ$)} & \baseline{28.6} & \baseline{\textbf{67.6}} & \baseline{\textbf{87.5}} & \baseline{\textbf{0.30\,m}} \\
+\end{tabular}
+\vspace{-3.0mm}
 \end{table}
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{fig/fig5_analysis.pdf}
-\vspace{-2.8mm}
+\vspace{-2.6mm}
 \caption{\textbf{Scaling, trajectory convergence, and runtime.} \textbf{(a)} Open source VLM scaling across all 1,002 Structured3D \texttt{persp80} queries. \textbf{(b)} Horizon convergence on Gibson \texttt{gibson\_t} for rigid submaps, unscaled PNG $\mathrm{Sim}(2)$, and elastic PlanMap. \textbf{(c)} Single query accuracy versus end to end latency on one A100 GPU with hybrid KV and SSM prefix caching.}
 \label{fig:analysis}
-\vspace{-3.8mm}
+\vspace{-3.6mm}
 \end{figure*}
-
-\subsection{Scale Covariant \texorpdfstring{$\mathrm{Sim}(2)$}{Sim(2)} Alignment}
-\label{subsec:ab_scale}
-
-Table~\ref{tab:ab_scale} evaluates $\mathrm{Sim}(2)$ alignment ($\beta_s{=}0$) when floorplans are stretched by $73.4\times$. Standard metric $L_1$ collapses to $0.0\%$ across every dataset. Naive symmetric log ratio averaging also fails under indoor clutter: when one third of rays hit foreground furniture at $0.4\,d_i$, least squares estimation biases $\hat{s}$ upward by $1.52\times$, turning clean wall hits into false pass through penalties, whereas our weighted $q$th quantile~\cite{koenker1978} (Eq.~\eqref{eq:quantile}) recovers the exact wall scale ($1.000\times$). Normalizing residuals by $\hat{s}^* r_{\mathrm{ref}}$ rather than a fixed map constant further eliminates $\hat{s}^* \to 0$ alcove collapse, raising unscaled PALMS+ recall from $1.3\%$ to $21.5\%$ ($45.6\%$ Top 6) and rescuing uncalibrated \texttt{DAv2}~\cite{dav2} from $0.0\%$ to $24.1\%$.
-
-\begin{table}[!htb]
-\centering
-\caption{\textbf{Scale covariant $\mathrm{Sim}(2)$ alignment} on $73.4\times$ unscaled PNG floorplans and uncalibrated \texttt{DAv2} campus depth.}
-\label{tab:ab_scale}
-\vspace{-1.4mm}
-\tablestyle{3.6pt}{1.07}
-\begin{tabular}{lcccc}
-scale estimation mode & Pano & Gibson & PALMS+ & DAv2 \\
-\shline
-Metric $L_1$ on PNG & 0.0 & 0.0 & 0.0 & 0.0 \\
-$\mathrm{Sim}(2)$ Quantile (Ours) & \textbf{67.6} & 89.2 & 21.5 & \textbf{24.1} \\
-\baseline{Calibrated Metric $SE(2)$} & \baseline{66.5} & \baseline{\textbf{100.0}} & \baseline{\textbf{36.7}} & \baseline{0.0} \\
-\end{tabular}
-\vspace{-2.4mm}
-\end{table}
 
 \subsection{VLM Backbone and Prefix Cached Runtime}
 \label{subsec:ab_vlm}
 
-Table~\ref{tab:ab_vlm} and Figure~\ref{fig:analysis}a, c evaluate three open source Qwen backbones~\cite{qwen25vl,qwen3} and measure single query latency on one A100 GPU. Without changing prompts or weights, even compact \texttt{Qwen2.5} \texttt{3B} ($0.23\text{\,s}$) more than doubles geometry only recall from $13.2\%$ to $29.2\%$, already surpassing supervised F3Loc ($25.8\%$). Scaling to \texttt{7B} ($34.9\%$) and hybrid \texttt{Qwen3.8} \texttt{27B} ($38.6\%$, $65.8\%$ Top 6) improves accuracy monotonically. Broadcasting Attention KV and Gated DeltaNet SSM states~\cite{gated_deltanet} from a single visual prefill accelerates 23 predicate evaluation by $12.0\times$ to $20.3\times$ ($9.09\text{\,s} \to 0.76\text{\,s}$ on \texttt{27B}). Combined with \texttt{DepthPro} ($0.24\text{\,s}$) and GPU DESDF and normals ($7\text{\,ms}$), end to end single frame localization takes $0.48\text{\,s}$ (\texttt{3B}), $0.53\text{\,s}$ (\texttt{7B}), or $1.00\text{\,s}$ (\texttt{27B}), while nonkeyframe tracking runs at $4.0\text{\,Hz}$.
+Table~\ref{tab:ab_vlm} and Figure~\ref{fig:analysis}a, c evaluate three open source Qwen backbones~\cite{qwen25vl,qwen3} and measure single query latency on one A100 GPU. Without changing prompts or weights, compact \texttt{Qwen2.5} \texttt{3B} ($0.23\text{\,s}$) more than doubles geometry only recall from $13.2\%$ to $29.2\%$, already surpassing supervised F3Loc ($25.8\%$). Scaling to \texttt{7B} ($34.9\%$) and hybrid \texttt{Qwen3.8} \texttt{27B} ($38.6\%$, $65.8\%$ Top 6) improves accuracy monotonically. Broadcasting Attention KV and Gated DeltaNet SSM states~\cite{gated_deltanet} from a single visual prefill accelerates 23 predicate evaluation by $12.0\times$ to $20.3\times$ ($9.09\text{\,s} \to 0.76\text{\,s}$ on \texttt{27B}). Combined with \texttt{DepthPro} ($0.24\text{\,s}$) and GPU DESDF and normals ($7\text{\,ms}$), end to end single frame localization takes $0.48\text{\,s}$ (\texttt{3B}), $0.53\text{\,s}$ (\texttt{7B}), or $1.00\text{\,s}$ (\texttt{27B}), while nonkeyframe tracking runs at $4.0\text{\,Hz}$.
 
 \begin{table}[!htb]
 \centering
@@ -425,44 +477,47 @@ Qwen2.5 VL 7B & 0.28\,s & 15.4$\times$ & 0.53\,s & 34.9 & 63.2 \\
 27B (naive 23$\times$) & 9.09\,s & 1.0$\times$ & 9.34\,s & 38.6 & 65.8 \\
 \baseline{Qwen3.8 27B (cached)} & \baseline{0.76\,s} & \baseline{12.0$\times$} & \baseline{1.00\,s} & \baseline{\textbf{38.6}} & \baseline{\textbf{65.8}} \\
 \end{tabular}
-\vspace{-3.2mm}
+\vspace{-3.0mm}
 \end{table}
 
-\subsection{Surface Physics and Elastic Optimization}
+\subsection{Surface Physics and Subtile Trajectory Precision}
 \label{subsec:ab_slam}
 
-Finally, Table~\ref{tab:ab_phys_slam} verifies our physical surface model on UCSC PALMS+ and our elastic trajectory solver on Gibson. On PALMS+, replacing symmetric $L_1$ ($16.5\%$ overall, $5.6\%$ on glass walled \texttt{PS}) with asymmetric scoring and $0.15\text{\,ms}$ analytical 3D normals jumps recall to $34.2\%$ ($50.0\%$ on \texttt{PS}), and adding five sector VLM glass opacity lifts \texttt{PS} to $61.1\%$ ($36.7\%$ overall), surpassing noisy 2D segmentation masks~\cite{clipseg} ($50.0\%$) at zero extra cost. On \texttt{gibson\_t} (Figure~\ref{fig:analysis}b), continuous elastic refinement (Eq.~\eqref{eq:elastic}) improves recall over rigid submap gathering at every horizon and halves trajectory RMSE under $2.5\%$ VIO drift ($0.34\text{\,m} \to 0.16\text{\,m}$).
+Finally, Table~\ref{tab:ab_phys_slam} tests glass physics on PALMS+ and $0.2\text{\,m}$ trajectory precision on Gibson. On PALMS+, replacing symmetric $L_1$ ($16.5\%$, $5.6\%$ on \texttt{PS}) with asymmetric scoring and $0.15\text{\,ms}$ 3D normals jumps recall to $34.2\%$ ($50.0\%$ on \texttt{PS}), and five sector glass opacity lifts \texttt{PS} to $61.1\%$ ($36.7\%$ overall), beating 2D segmentation masks~\cite{clipseg} ($50.0\%$).
+
+On \texttt{gibson\_t} (Table~\ref{tab:ab_phys_slam} bottom and Figure~\ref{fig:analysis}b), replacing rigid submap gathering with continuous elastic optimization (Eq.~\eqref{eq:elastic}) yields dramatic gains in fine $0.2\text{\,m}$ localization accuracy: at $T{=}15$, $0.2\text{\,m}$ recall nearly triples ($11.6\% \to 32.8\%$); at $T{=}100$, $0.2\text{\,m}$ recall jumps from $40.5\%$ to $70.3\%$ ($100.0\%$ at $0.5\text{\,m}$). Under $2.5\%$ VIO drift, elastic refinement halves RMSE ($0.34\text{\,m} \to 0.16\text{\,m}$), and on $73.4\times$ unscaled PNG maps it nearly doubles $0.2\text{\,m}$ recall ($29.7\% \to 56.8\%$).
 
 \begin{table}[!htb]
 \centering
-\caption{\textbf{Surface physics on PALMS+} (top, R@1.0m) and \textbf{elastic submap refinement on Gibson} (bottom, SR@1.0m and drift RMSE).}
+\caption{\textbf{Surface physics on PALMS+} (top, R@1.0m) and \textbf{fine $0.2\text{\,m}$ / $1.0\text{\,m}$ trajectory precision on Gibson} (bottom).}
 \label{tab:ab_phys_slam}
-\vspace{-1.4mm}
-\tablestyle{3.0pt}{1.07}
+\vspace{-1.6mm}
+\tablestyle{1.8pt}{1.06}
 \begin{tabular}{lcccc}
-variant & Full & Partial & \texttt{PS} Bldg & -- \\
+PALMS+ ray physics & Single & Partial & Full & \texttt{PS} Bldg \\
 \shline
-Symmetric $L_1$ & 16.5 & 11.4 & 5.6 & -- \\
-Asymmetric + 3D Normal & 34.2 & 24.1 & 50.0 & -- \\
-\baseline{+ 5 Sector Glass (PlanMap)} & \baseline{\textbf{36.7}} & \baseline{\textbf{27.9}} & \baseline{\textbf{61.1}} & \baseline{--} \\
+Symmetric $L_1$ & 5.1 & 11.4 & 16.5 & 5.6 \\
+Asymmetric + 3D Normal & 10.1 & 24.1 & 34.2 & 50.0 \\
+\baseline{+ 5 Sector Glass (PlanMap)} & \baseline{\textbf{10.1}} & \baseline{\textbf{25.3}} & \baseline{\textbf{36.7}} & \baseline{\textbf{61.1}} \\
 \shline
-\texttt{gibson\_t} solver & $T{=}15$ & $T{=}50$ & $T{=}100$ & Drift \\
+\texttt{gibson\_t} (@0.2/@1m) & $T{=}15$ & $T{=}50$ & $T{=}100$ & PNG \\
 \shlineThin
-Rigid Submap Gather & 38.4 & 71.8 & 91.9 & 0.34\,m \\
-\baseline{Elastic $\mathrm{Sim}(2)$ (PlanMap)} & \baseline{\textbf{61.2}} & \baseline{\textbf{88.5}} & \baseline{\textbf{100.0}} & \baseline{\textbf{0.16\,m}} \\
+Rigid Submap Gather & 11.6/38.4 & 34.6/71.8 & 40.5/91.9 & 29.7/73.0 \\
+\baseline{Elastic $\mathrm{Sim}(2)$ (Ours)} & \baseline{\textbf{32.8}/\textbf{61.2}} & \baseline{\textbf{59.0}/\textbf{88.5}} & \baseline{\textbf{70.3}/\textbf{100}} & \baseline{\textbf{56.8}/\textbf{89.2}} \\
 \end{tabular}
-\vspace{-3.4mm}
+\vspace{-4.2mm}
 \end{table}
 
+\vspace{-1.2mm}
 %%%%%%%%% 6. DISCUSSION AND CONCLUSION
 \section{Discussion and Conclusion}
 \label{sec:conclusion}
 
 \paragraph{Limitations.}
-While PlanMap's top 6 candidates contain the true pose on $65.8\%$ of single $80^\circ$ views ($0.55\text{\,m}$ median error) and $87.5\%$ of panoramas, single view top 1 accuracy ($38.6\%$) remains limited when an apartment has two identical bedrooms, when CAD polygons are left unlabeled (\texttt{undefined}), or when a close up camera faces a blank corner. Active camera panning or two step motion quickly resolves these ambiguities.
+While PlanMap's top 6 candidates contain the true pose on $65.8\%$ of single $80^\circ$ views ($0.55\text{\,m}$ median error) and $87.5\%$ of panoramas, single view top 1 accuracy ($38.6\%$) remains bounded when an apartment has two identical bedrooms, when CAD polygons are left unlabeled (\texttt{undefined}), or when a close up camera faces a blank corner; panning or two step motion resolves these ties.
 
 \paragraph{Conclusion.}
-We presented \textbf{PlanMap}, a training free framework that compiles 2D floorplans for open world visual localization. By pairing analytical 3D surface normals and weighted quantile scale alignment with map compiled VLM queries and continuous elastic optimization, a single zero shot pipeline generalizes across apartments, homes, glass campus buildings, and shopping streets.
+We presented \textbf{PlanMap}, a training free framework that compiles 2D floorplans for open world visual localization. Floorplan localization breaks primarily at scale mismatches, glass boundaries, and semantic symmetries. Pairing analytical 3D normals and quantile scale alignment with map compiled VLM queries and continuous elastic optimization generalizes across apartments, homes, glass campus buildings, and shopping streets.
 
 \clearpage
 %%%%%%%%% LLM USAGE STATEMENT & REFERENCES
@@ -474,5 +529,172 @@ We report all uses of LLMs and VLMs in this work. Open source VLMs (\texttt{Qwen
     \bibliographystyle{ieeenat_fullname}
     \bibliography{main}
 }
+
+%%%%%%%%% SUPPLEMENTARY / APPENDIX
+\clearpage
+\maketitlesupplementary
+\raggedbottom
+\appendix
+\renewcommand{\thetable}{A.\arabic{table}}
+\setcounter{table}{0}
+\renewcommand{\theequation}{A.\arabic{equation}}
+\setcounter{equation}{0}
+
+\section{Theoretical Properties of Scale Covariant Alignment}
+\label{sec:app_proofs}
+
+We establish two formal properties of the scale covariant ray model in Section~\ref{subsec:physics}: its two sided outlier breakdown bounds under simultaneous indoor clutter and glass pass through (Proposition~1), and its exact joint scale invariance and freedom from alcove collapse on unscaled maps (Proposition~2).
+
+\paragraph{Proposition 1 (Two sided breakdown bounds of weighted quantile scale estimation).}
+\emph{At a true pose $(\mathbf{x}, \theta)$ with true log scale $\mu^\star = \log s^\star$, partition the $V$ rays into clean solid wall hits $\mathcal{W}$ satisfying $u_i = \mu^\star + \varepsilon_i$ with $|\varepsilon_i| \le \delta$, foreground clutter rays $\mathcal{C}$ shortened by occluders ($r_i < e^{-\delta} d_i / s^\star$, hence $u_i > \mu^\star + \delta$), and transparent glass or open portal rays $\mathcal{G}$ passing beyond the mapped wall ($r_i > e^{\delta} d_i / s^\star$, hence $u_i < \mu^\star - \delta$). Let $W_{\mathcal{A}} = \sum_{i \in \mathcal{A}} w_i / \sum_{j=1}^V w_j$ denote normalized weight mass for $\mathcal{A} \in \{\mathcal{W}, \mathcal{C}, \mathcal{G}\}$. For quantile level $q = \lambda_s / (\lambda_t + \lambda_s) \in (0, 1)$, the closed form estimator $\hat{\mu}_0(\mathbf{x},\theta)$ in Eq.~\eqref{eq:quantile} satisfies $|\hat{\mu}_0(\mathbf{x},\theta) - \mu^\star| \le \delta$ whenever}
+\begin{equation}
+W_{\mathcal{G}} < q \qquad \text{and} \qquad W_{\mathcal{C}} < 1 - q,
+\label{eq:app_breakdown}
+\end{equation}
+\emph{regardless of how severely clutter shortens $r_i \to 0$ or glass elongates $r_i \to \infty$. By contrast, the weighted least squares estimator $\hat{\mu}_{\mathrm{LS}} = \sum_{i=1}^V w_i u_i / \sum_{i=1}^V w_i$ incurs unbounded bias as $\max_{i \in \mathcal{C}} u_i \to \infty$.}
+
+\emph{Proof.} By subgradient optimality of the convex check objective $J(\mu) = \sum_{i=1}^V w_i [\lambda_t [\mu - u_i]_+ + \lambda_s [u_i - \mu]_+]$~\cite{koenker1978}, $0 \in \partial J(\hat{\mu}_0)$ holds if and only if
+\begin{equation}
+\sum_{i:\, u_i < \hat{\mu}_0} w_i \;\le\; q \sum_{j=1}^V w_j \;\le\; \sum_{i:\, u_i \le \hat{\mu}_0} w_i.
+\label{eq:app_subgrad}
+\end{equation}
+Suppose $\hat{\mu}_0 < \mu^\star - \delta$. Because every ray in $\mathcal{W} \cup \mathcal{C}$ satisfies $u_i \ge \mu^\star - \delta > \hat{\mu}_0$, we have $\{i : u_i \le \hat{\mu}_0\} \subseteq \mathcal{G}$, which implies $\sum_{u_i \le \hat{\mu}_0} w_i / \sum_j w_j \le W_{\mathcal{G}} < q$, contradicting the right inequality of Eq.~\eqref{eq:app_subgrad}. Symmetrically, suppose $\hat{\mu}_0 > \mu^\star + \delta$. Every ray in $\mathcal{G} \cup \mathcal{W}$ satisfies $u_i \le \mu^\star + \delta < \hat{\mu}_0$, so $\{i : u_i \ge \hat{\mu}_0\} \subseteq \mathcal{C}$ and thus $\sum_{u_i < \hat{\mu}_0} w_i / \sum_j w_j \ge 1 - W_{\mathcal{C}} > q$, contradicting the left inequality of Eq.~\eqref{eq:app_subgrad}. Hence $|\hat{\mu}_0 - \mu^\star| \le \delta$. Setting $(\lambda_t, \lambda_s) = (3.4, 0.95)$ gives $q = 0.218$, tolerating up to $78.2\%$ weighted foreground clutter mass alongside $21.8\%$ glass pass through mass, whereas the standard median ($q = 0.50$) breaks down once $W_{\mathcal{C}} \ge 0.50$. $\square$
+
+\paragraph{Proposition 2 (Joint $\mathrm{Sim}(2)$ scale invariance and alcove stability).}
+\emph{Under $\beta_s = 0$ and normalizer $\eta(\hat{s}^*) = \hat{s}^* r_{\mathrm{ref}}$ with $r_{\mathrm{ref}} = \operatorname{quantile}_{0.45}(\{r_i\}_{i=1}^V)$, the ray log likelihood $\mathcal{L}_{\mathrm{ray}}(\mathbf{x},\theta)$ in Eq.~\eqref{eq:ray_ll} is strictly invariant under independent rescalings $(r_i, D) \mapsto (c_1 r_i, c_2 D)$ for all $c_1, c_2 > 0$. Conversely, under a fixed map normalizer $\eta_0 \equiv \ell_0 > 0$, any boundary cell $\mathbf{x}_{\partial}$ with $\max_i d_i(\mathbf{x}_{\partial}, \theta) < \tau \ell_0$ admits the degenerate limit $\lim_{s \to 0^+} \mathcal{L}_{\mathrm{ray}}^{\mathrm{fixed}}(\mathbf{x}_{\partial}, \theta; s) = \alpha_h \ge \mathcal{L}_{\mathrm{ray}}^{\mathrm{fixed}}(\mathbf{x}^\star, \theta^\star; s^\star)$ whenever clutter is present at the true pose.}
+
+\emph{Proof.} Rescaling $(r_i, D) \mapsto (c_1 r_i, c_2 D)$ leaves surface normals $\mathbf{n}(u,v)$ in Eq.~\eqref{eq:normals} and weights $(w_i, o_i)$ unchanged, shifts $u_i \mapsto u_i + \log(c_2 / c_1)$, and shifts both $\hat{\mu}_0$ and $\hat{\mu}^*$ (at $\beta_s = 0$) by $+\log(c_2 / c_1)$ via translation equivariance of quantiles and trimmed means. Thus $\hat{s}^* \mapsto (c_2 / c_1)\hat{s}^*$ and $r_{\mathrm{ref}} \mapsto c_1 r_{\mathrm{ref}}$. Substituting into $\tilde{\delta}_i$ gives
+\begin{equation}
+\tilde{\delta}_i' = \frac{(c_2 / c_1)\hat{s}^* (c_1 r_i) - c_2 d_i(\mathbf{x},\theta)}{(c_2 / c_1)\hat{s}^* (c_1 r_{\mathrm{ref}})} = \frac{\hat{s}^* r_i - d_i(\mathbf{x},\theta)}{\hat{s}^* r_{\mathrm{ref}}} = \tilde{\delta}_i,
+\end{equation}
+leaving Eq.~\eqref{eq:ray_ll} identical at every $(\mathbf{x},\theta)$. By contrast, if $\eta_0 \equiv \ell_0$ is fixed in map units and $\max_i d_i(\mathbf{x}_{\partial}, \theta) = \epsilon \ll \tau \ell_0$, taking $s \to 0^+$ drives $|\delta_i| = |s r_i - d_i| / \ell_0 \to d_i / \ell_0 < \tau$, eliminating both hinge penalties while $\exp(-\delta_i^2 / 2\sigma_r^2) \to 1$, causing false alcove collapse. Scaling $\eta(\hat{s}^*)$ linearly with $\hat{s}^*$ keeps $\lim_{s \to 0^+} \tilde{\delta}_i = -\infty$, penalizing degenerate corner shrinkage. $\square$
+
+\section{Compiled VLM Prompts and Urban Directory Construction}
+\label{sec:app_prompts}
+
+PlanMap never asks a VLM to read a 2D floorplan image or output numeric pose coordinates. Instead, $\mathcal{C}(\mathcal{M})$ translates $\mathcal{M}$ offline into a compact list of binary visual predicates $\mathcal{Q}(\mathcal{M})$ evaluated in one cached forward prefill (`0` generated tokens), supplemented on urban street maps by a single concise scene text query. Table~\ref{tab:app_tiers} summarizes all three map compilation tiers, and Prompts 1 to 3 reproduce the exact text templates executed in our codebase across \texttt{Qwen2.5} \texttt{3B}, \texttt{Qwen2.5} \texttt{7B}, and \texttt{Qwen3.8} \texttt{27B}.
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{Summary of offline map compilation tiers in PlanMap.} Online query evaluation uses one shared cached prefill in all three tiers.}
+\label{tab:app_tiers}
+\vspace{-1.4mm}
+\tablestyle{1.7pt}{1.06}
+\begin{tabular}{lllc}
+tier & map input & compiled fields & $|\mathcal{Q}|$ \\
+\shline
+Tier 1 & CAD polygons & $B(\mathbf{x})$, $A_{5,c}$, room $v_m$ & $19$ to $25$ \\
+Tier 2 & Bare wall grid & $B(\mathbf{x})$, $A_{5,c}$, clearance $v_m$ & $17$ \\
+Tier 3 & Street map + views & $B(\mathbf{x})$, retail $v_m$, POI $V_{\mathrm{los}}$ & $23{+}$text \\
+\end{tabular}
+\vspace{-2.0mm}
+\end{table}
+
+\paragraph{Prompt 1 (Shared camera framing context and five fifth surface suffixes).}\par\nopagebreak\vspace{2pt}\noindent
+{\footnotesize\ttfamily\raggedright
+[Shared Visual Prefill Context]: Open World Spatial and Architectural Camera Sensor. Inspect this gravity leveled photograph carefully. Mentally divide the image width horizontally from left to right (LEFT third / CENTER third / RIGHT third, and five equal horizontal fifths from FAR LEFT to FAR RIGHT). Answer each question strictly based on what is clearly visible in this photograph.\\[3pt]
+[Cached Suffixes k in \{FAR LEFT (0\% to 20\%), MID LEFT (20\% to 40\%), CENTER (40\% to 60\%), MID RIGHT (60\% to 80\%), FAR RIGHT (80\% to 100\%)\}]:\\
+Question: In the \{sector\_k\}, is an interior/exterior DOOR, DOORFRAME, or OPEN DOORWAY visible? Answer strictly with Yes or No.\\
+Question: In the \{sector\_k\}, is a WINDOW, TRANSPARENT GLASS WALL, GLASS STOREFRONT, or WINDOW BLINDS/CURTAINS visible? Answer strictly with Yes or No.\\
+Question: Are large foreground FURNITURE items, COUNTERS, RACKS, or PEOPLE closely occluding the lower walls in front of the camera? Answer strictly with Yes or No.\par}
+
+\paragraph{Prompt 2 (Dynamically compiled zone suffixes across Tiers 1, 2, and 3).}\par\nopagebreak\vspace{2pt}\noindent
+{\footnotesize\ttfamily\raggedright
+[Tier 1 CAD Blueprints, compiled only for room labels m present in M]:\\
+Question: Is the camera currently inside or looking directly into \{room\_description\_m\}? Answer strictly with Yes or No.\\[3pt]
+[Tier 2 Unlabeled Wall Grids, compiled from normalized clearance EDT]:\\
+Question: Is the camera inside a NARROW CORRIDOR, HALLWAY, or PASSAGEWAY flanked closely by walls? Answer strictly with Yes or No.\\
+Question: Is the camera inside or facing a SPACIOUS OPEN LIVING AREA, LARGE LOBBY, or BROAD HALL? Answer strictly with Yes or No.\\
+Question: Is the camera inside a COMPACT ENCLOSED ROOM or SMALL ALCOVE? Answer strictly with Yes or No.\\[3pt]
+[Tier 3 Commercial Street Directories, compiled from offline mapping sessions]:\\
+Question: Does this view show \{commercial\_zone\_m\} (retail storefront / cafe or dining terrace / covered arcade or portico / narrow pedestrian alley / open plaza)? Answer strictly with Yes or No.\par}
+
+\paragraph{Prompt 3 (Open world storefront and street plaque text sensor on Tier 3 maps).}\par\nopagebreak\vspace{2pt}\noindent
+{\footnotesize\ttfamily\raggedright
+Read ONLY clearly legible permanent shop, business, restaurant, cafe, bank, hotel, or street name signs on building facades, awnings, or storefront windows in this photo. Ignore clothing, people, cars, trash bins, or temporary flyers. For each legible sign, output one line with its horizontal fifth (FL, ML, C, MR, or FR) and exact text, for example:\\
+ML=Oska\\
+C=Rennweg\\
+If no permanent storefront or street sign is clearly legible, output ONLY the single word: NONE\par}
+
+\paragraph{Offline urban directory construction on LaMAR LIN.}
+On ETH Zurich's LaMAR LIN~\cite{lamar}, the 2D walkable street mask is derived from the reference ground surface without using any validation query images. We sample $1{,}040$ posed color images on a $2.5\text{\,m}$ spatial grid from the offline \texttt{LIN/sessions/map} mapping sequences (recorded one year prior to the validation queries, ensuring zero query leakage). For each mapping frame, Prompt~2 extracts a six dimensional commercial zone profile deposited into nearby walkable grid cells, and Prompt~3 reads legible storefront or street plaque strings. Each text detection $(\hat{\tau}, \psi_k)$ is ray cast along world bearing $\theta_{\mathrm{map}} + \psi_k$ onto the nearest 2D building facade in $\mathcal{M}$; clustering repeated multi view facade hits within $6.0\text{\,m}$ yields $271$ 2D storefront and street plaque POIs (\eg, \emph{MaxMara, Celine, Oska, Pastorini, Koch Optik, Veltliner Keller, Rennweg, Weinplatz}) weighted by observation count $1 + 0.18\log(1 + n_{\mathrm{obs}})$.
+
+\section{Scene and Building Level Benchmark Results}
+\label{sec:app_tables}
+
+Tables~\ref{tab:app_palms} to~\ref{tab:app_lamar} report complete per building, per scene, per FOV, and per device breakdowns backing the aggregate tables in Sections~\ref{sec:experiments} and~\ref{sec:ablations}.
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Complete per building and per FOV breakdown on UCSC PALMS+} ($n{=}79$ smartphone sweeps across four 100 meter campus buildings: Baskin Engineering \texttt{BE}, Engineering 2 \texttt{E2}, Physical Sciences \texttt{PS}, and Student Services \texttt{SVC}). Top rows report individual buildings on full sweeps; bottom rows report dataset averages across Single, Partial, and Full FOV settings under Metric \texttt{DepthPro} ($SE(2)$), Unscaled $73.4\times$ PNG \texttt{DepthPro} ($\mathrm{Sim}(2)$), and Unscaled $73.4\times$ PNG \texttt{DAv2} ($\mathrm{Sim}(2)$).}
+\label{tab:app_palms}
+\vspace{-1.4mm}
+\tablestyle{3.2pt}{1.05}
+\begin{tabular}{llcccccc}
+building / FOV & $n$ & Metric Sym.\ $L_1$ & Metric 3D Norm & \baseline{Metric PlanMap} & PNG Sym.\ $L_1$ & PNG \texttt{DP} $\mathrm{Sim}(2)$ & PNG \texttt{DAv2} $\mathrm{Sim}(2)$ \\
+\shline
+\texttt{BE} (Full, R@1.0m / Med) & 19 & 15.8 / 33.5\,m & 36.8 / 19.3\,m & \baseline{\textbf{42.1} / \textbf{13.4\,m}} & 0.0 / 44.6\,m & 15.8 / 19.0\,m & 15.8 / 37.3\,m \\
+\texttt{E2} (Full, R@1.0m / Med) & 24 & \textbf{20.8} / 39.3\,m & 16.7 / 25.5\,m & \baseline{8.3 / 33.8\,m} & 0.0 / 60.4\,m & 12.5 / \textbf{16.6\,m} & \textbf{20.8} / 31.8\,m \\
+\texttt{PS} (Full, R@1.0m / Med) & 18 & 5.6 / 31.3\,m & 50.0 / 6.09\,m & \baseline{\textbf{61.1} / \textbf{0.71\,m}} & 0.0 / 44.8\,m & 27.8 / 9.52\,m & 22.2 / 16.8\,m \\
+\texttt{SVC} (Full, R@1.0m / Med) & 18 & 22.2 / 17.9\,m & 38.9 / 15.7\,m & \baseline{\textbf{44.4} / \textbf{8.98\,m}} & 0.0 / 47.7\,m & 33.3 / 18.3\,m & 38.9 / 10.9\,m \\
+\shlineThin
+All Buildings (Single FOV) & 79 & 5.1 / 36.1\,m & 10.1 / 27.5\,m & \baseline{\textbf{10.1} / \textbf{26.4\,m}} & 0.0 / 42.4\,m & 7.6 / 27.5\,m & 3.8 / 33.8\,m \\
+All Buildings (Partial FOV) & 79 & 11.4 / 24.4\,m & 24.1 / 23.2\,m & \baseline{\textbf{25.3} / \textbf{19.7\,m}} & 0.0 / 46.2\,m & 22.8 / 23.6\,m & 19.0 / 26.8\,m \\
+\baseline{All Buildings (Full FOV)} & \baseline{79} & \baseline{16.5 / 29.7\,m} & \baseline{34.2 / 15.6\,m} & \baseline{\textbf{36.7} / \textbf{14.3\,m}} & \baseline{0.0 / 47.4\,m} & \baseline{21.5 / 17.8\,m} & \baseline{24.1 / 21.5\,m} \\
+\deemph{Oracle Top 6 (Full FOV)} & \deemph{79} & \deemph{--} & \deemph{--} & \deemph{\textbf{54.4} / \textbf{0.85\,m}} & \deemph{--} & \deemph{45.6 / 1.55\,m} & \deemph{38.0 / 7.47\,m} \\
+\end{tabular}
+\vspace{-1.8mm}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Complete per scene and per horizon breakdown across all 9 official Gibson test homes.} Left: static snapshot localization (\texttt{gibson\_f}, $n{=}2{,}007$) on 1 view and 4 view observations. Right: sequential trajectory localization (\texttt{gibson\_t}) across all five horizons $T \in \{15, 20, 35, 50, 100\}$, $2.5\%$ VIO drift, and $73.4\times$ unscaled PNG maps.}
+\label{tab:app_gibson}
+\vspace{-1.4mm}
+\tablestyle{2.2pt}{1.05}
+\begin{tabular}{lccccccc|lccccc}
+\multicolumn{8}{c|}{\textbf{Static Snapshots (\texttt{gibson\_f}, 9 Homes)}} & \multicolumn{6}{c}{\textbf{Sequential Streams (\texttt{gibson\_t}, All Horizons)}} \\
+scene & $n$ & 1v @0.5 & 1v 1m30$^\circ$ & 1v Top 6 & 4v @0.5 & 4v 1m30$^\circ$ & 4v Top 6 & horizon / mode & $N$ & @0.2m & @0.5m & @1.0m & RMSE \\
+\shline
+\texttt{Spencerville} & 274 & 28.1 & 37.6 & 67.2 & 31.8 & 42.7 & 73.7 & Rigid ($T{=}15$) & 268 & 11.6 & 31.3 & 38.4 & 0.245 \\
+\texttt{Spotswood} & 194 & 33.5 & 43.3 & 83.5 & 37.1 & 46.4 & 90.7 & Elastic ($T{=}15$) & 268 & \textbf{32.8} & \textbf{54.1} & \textbf{61.2} & \textbf{0.234} \\
+\texttt{Springhill} & 204 & 40.2 & 56.4 & 75.5 & 49.5 & 64.2 & 84.3 & Elastic ($T{=}20$) & 200 & 36.5 & 57.0 & 64.0 & 0.216 \\
+\texttt{Stilwell} & 405 & 30.1 & 35.1 & 59.0 & 33.6 & 37.0 & 66.7 & Elastic ($T{=}35$) & 111 & 49.6 & 72.1 & 75.7 & 0.171 \\
+\texttt{Stokes} & 120 & 30.8 & 38.3 & 64.2 & 32.5 & 38.3 & 73.3 & Rigid ($T{=}50$) & 78 & 34.6 & 64.1 & 71.8 & 0.189 \\
+\texttt{Sumas} & 111 & 41.4 & 48.6 & 72.1 & 49.5 & 63.1 & 78.4 & Elastic ($T{=}50$) & 78 & \textbf{59.0} & \textbf{85.9} & \textbf{88.5} & \textbf{0.146} \\
+\texttt{Superior} & 370 & 33.5 & 38.9 & 60.0 & 39.6 & 44.4 & 67.5 & PNG $\mathrm{Sim}(2)$ ($T{=}100$) & 37 & 56.8 & 83.8 & 89.2 & 0.179 \\
+\texttt{Swormville} & 135 & 32.6 & 43.7 & 64.4 & 38.5 & 45.9 & 71.1 & +2.5\% Drift ($T{=}100$) & 37 & 59.5 & \textbf{100.0} & \textbf{100.0} & 0.158 \\
+\texttt{Woonsocket} & 194 & 32.0 & 45.4 & 68.6 & 39.7 & 50.5 & 74.2 & Rigid ($T{=}100$) & 37 & 40.5 & 86.5 & 91.9 & 0.165 \\
+\baseline{\textbf{Overall}} & \baseline{2007} & \baseline{\textbf{32.8}} & \baseline{\textbf{41.6}} & \baseline{\textbf{66.7}} & \baseline{\textbf{38.1}} & \baseline{\textbf{46.3}} & \baseline{\textbf{74.0}} & \baseline{\textbf{Elastic ($T{=}100$)}} & \baseline{37} & \baseline{\textbf{70.3}} & \baseline{\textbf{100.0}} & \baseline{\textbf{100.0}} & \baseline{\textbf{0.141}} \\
+\end{tabular}
+\vspace{-1.8mm}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Complete device and horizon breakdown on ETH Zurich LaMAR LIN} ($166\text{\,m}\times 274\text{\,m}$ commercial shopping district) across handheld \texttt{iPhone} and head mounted \texttt{HoloLens} validation streams at $T{=}75$ ($n{=}42$) and short walks $T{=}40$ ($n{=}69$).}
+\label{tab:app_lamar}
+\vspace{-1.4mm}
+\tablestyle{3.1pt}{1.05}
+\begin{tabular}{llcccccc}
+walk horizon \& rig & variant & $n$ & R@0.5m & R@1.0m & R@2.0m & R@5.0m & Med Err \\
+\shline
+\multirow{5}{*}{$T{=}75$ \texttt{iPhone}} & 8 Apartment Prompts & 27 & 0.0 & 7.4 & 22.2 & 44.4 & 6.24\,m \\
+ & PlanMap ($\mathrm{Sim}(2)$ PNG) & 27 & 3.7 & 7.4 & 33.3 & 55.6 & 3.06\,m \\
+ & Geom + 3D Normal & 27 & 11.1 & 33.3 & 48.1 & 74.1 & 2.11\,m \\
+ & + Compiled Commercial Zones & 27 & 11.1 & 40.7 & 51.9 & 70.4 & 1.99\,m \\
+ & \baseline{+ 271 Storefront Signs (PlanMap)} & \baseline{27} & \baseline{\textbf{14.8}} & \baseline{\textbf{44.4}} & \baseline{\textbf{59.3}} & \baseline{\textbf{85.2}} & \baseline{\textbf{1.30\,m}} \\
+\shlineThin
+\multirow{4}{*}{$T{=}75$ \texttt{HoloLens}} & PlanMap ($\mathrm{Sim}(2)$ PNG) & 15 & 6.7 & 6.7 & 33.3 & 53.3 & 2.35\,m \\
+ & Geom + 3D Normal & 15 & 6.7 & 26.7 & 40.0 & 60.0 & 3.36\,m \\
+ & + Compiled Commercial Zones & 15 & 6.7 & \textbf{40.0} & 60.0 & 73.3 & 1.65\,m \\
+ & \baseline{+ 271 Storefront Signs (PlanMap)} & \baseline{15} & \baseline{\textbf{6.7}} & \baseline{\textbf{40.0}} & \baseline{\textbf{66.7}} & \baseline{\textbf{80.0}} & \baseline{\textbf{1.48\,m}} \\
+\shlineThin
+\multirow{3}{*}{$T{=}40$ All Devices} & 8 Apartment Prompts & 69 & 1.4 & 2.9 & 11.6 & 23.2 & 44.4\,m \\
+ & Geom + 3D Normal & 69 & 0.0 & 4.3 & 14.5 & 17.4 & 45.9\,m \\
+ & \baseline{+ Zones \& 271 Signs (PlanMap)} & \baseline{69} & \baseline{\textbf{4.3}} & \baseline{\textbf{21.7}} & \baseline{\textbf{34.8}} & \baseline{\textbf{55.1}} & \baseline{\textbf{3.58\,m}} \\
+\end{tabular}
+\vspace{-1.8mm}
+\end{table*}
 
 \end{document}

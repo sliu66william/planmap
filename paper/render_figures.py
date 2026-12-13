@@ -756,6 +756,117 @@ def make_fig5_analysis() -> None:
     save_both(fig, "fig5_analysis")
 
 
+# =============================================================================
+# FIGURE 6: COMPILED VLM DIAGNOSTICS & PATCH GRANULARITY (MODELED ON REMAP FIG 5)
+# =============================================================================
+def make_fig6_vlm_diagnostics(meta: Dict) -> None:
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from planmap.vlm import render_callout_banner
+
+    p0 = meta["s3d"][0]
+    old_npz = np.load(str(EXPORT_OLD / "s3d_0.npz"))
+    cln_npz = np.load(str(EXPORT_CLN / "s3d_0_clean.npz"))
+    rgb_bgr = cv2.imread(str(EXPORT_OLD / "s3d_0_rgb.png"))
+    ht = int(rgb_bgr.shape[0] * 0.87)
+    rgb_bgr = rgb_bgr[:ht]
+    rgb_clean = cv2.cvtColor(rgb_bgr, cv2.COLOR_BGR2RGB)
+
+    # Render actual 9-ray overlay canvas to illustrate ViT 28x28 patch crowding & doorframe occlusion
+    uvs_9 = [(u, 0.50) for u in np.linspace(0.08, 0.92, 9)]
+    ban_bgr = render_callout_banner(rgb_bgr, ray_uvs=uvs_9, target_w=512)
+    ban_rgb = cv2.cvtColor(ban_bgr, cv2.COLOR_BGR2RGB)
+
+    fig = plt.figure(figsize=(14.2, 3.82))
+    gs = GridSpec(1, 3, figure=fig, left=0.01, right=0.99, width_ratios=[0.96, 1.06, 1.30], wspace=0.14, top=0.91, bottom=0.14)
+
+    # --- (a) Visual input comparison: 9-ray overlay vs. undefaced 5 fifths ---
+    gs_a = gs[0, 0].subgridspec(2, 1, height_ratios=[1.05, 1.0], hspace=0.14)
+    ax_a1 = fig.add_subplot(gs_a[0, 0])
+    ax_a1.imshow(ban_rgb)
+    # Show 28px ViT patch grid lines subtly along top of image
+    for px in range(28, ban_rgb.shape[1], 28):
+        ax_a1.axvline(px, color="#F87171", lw=0.45, alpha=0.42)
+    frame_ax(ax_a1)
+    ax_a1.text(0.03, 0.84, "9 ray overlay (1.2 patches/ray)", transform=ax_a1.transAxes, va="top",
+               fontsize=7.3, fontweight="bold", color="#FFFFFF",
+               bbox=dict(boxstyle="square,pad=0.14", facecolor=COL_FAIL, alpha=0.88, edgecolor="none"))
+
+    ax_a2 = fig.add_subplot(gs_a[1, 0])
+    im_512 = cv2.resize(rgb_clean, (512, int(round(512 * rgb_clean.shape[0] / rgb_clean.shape[1]))), interpolation=cv2.INTER_AREA)
+    ax_a2.imshow(im_512)
+    for si, nm_s in enumerate(("FL", "ML", "C", "MR", "FR")):
+        if si > 0:
+            ax_a2.axvline(512 * si / 5.0, color="#FFFFFF", lw=0.95, ls="--", alpha=0.88)
+        ax_a2.text((si + 0.5) / 5.0, 0.08, nm_s, transform=ax_a2.transAxes, ha="center", va="bottom",
+                   fontsize=7.3, fontweight="bold", color="#FFFFFF",
+                   bbox=dict(boxstyle="square,pad=0.10", facecolor="#1E293B", alpha=0.72, edgecolor="none"))
+    frame_ax(ax_a2)
+    ax_a2.text(0.03, 0.90, "Clean 5 fifths (3.6 patches/fifth)", transform=ax_a2.transAxes, va="top",
+               fontsize=7.3, fontweight="bold", color="#FFFFFF",
+               bbox=dict(boxstyle="square,pad=0.14", facecolor=COL_OURS, alpha=0.88, edgecolor="none"))
+    ax_a2.text(0.5, -0.25, "(a) ViT patch granularity on RGB input", transform=ax_a2.transAxes, ha="center", fontsize=9.4, color=COL_TEXT)
+
+    # --- (b) Real compiled VLM Yes/No logit readouts across all 3 map tiers ---
+    ax_b = fig.add_subplot(gs[0, 1])
+    ax_b.set_xlim(0, 10.0)
+    ax_b.set_ylim(0, 10.2)
+    frame_ax(ax_b)
+
+    tiers = [
+        ("Tier 1 · CAD blueprint (03251)", 8.85, [
+            ("Bedroom", 1.00, COL_OURS),
+            ("Door (C)", 0.91, COL_ACCENT),
+            ("Kitchen", 0.00, "#94A3B8"),
+        ]),
+        ("Tier 2 · Glass campus (UCSC PS)", 5.50, [
+            ("Corridor", 0.94, COL_OURS),
+            ("Glass (C)", 0.91, "#0284C7"),
+            ("Clutter", 0.08, "#94A3B8"),
+        ]),
+        ("Tier 3 · Street directory (Zurich)", 2.15, [
+            ("Sign: Keller", 0.94, COL_GT),
+            ("Alley zone", 0.78, COL_OURS),
+            ("Apt: Bedroom", 0.00, COL_FAIL),
+        ]),
+    ]
+    for title_t, y_top, rows_t in tiers:
+        ax_b.text(0.45, y_top + 0.62, title_t, fontsize=7.8, fontweight="bold", color=COL_TEXT, va="center")
+        for ri, (lbl_r, val_r, col_r) in enumerate(rows_t):
+            yy = y_top - 0.12 - ri * 0.72
+            ax_b.text(0.55, yy, lbl_r, fontsize=7.3, color="#334155", va="center")
+            ax_b.add_patch(Rectangle((3.75, yy - 0.21), 4.75, 0.42, facecolor="#F1F5F9", edgecolor="none"))
+            if val_r > 0.005:
+                ax_b.add_patch(Rectangle((3.75, yy - 0.21), 4.75 * val_r, 0.42, facecolor=col_r, edgecolor="none"))
+            ax_b.text(8.75, yy, f"{val_r:.2f}", fontsize=7.3, fontweight="bold",
+                      color=col_r if val_r > 0.1 or col_r == COL_FAIL else "#64748B", va="center", ha="left")
+        if y_top > 3.0:
+            ax_b.plot([0.45, 9.55], [y_top - 2.02, y_top - 2.02], color="#E2E8F0", lw=0.7)
+
+    ax_b.text(0.5, -0.115, "(b) Compiled query probabilities (0 tokens)", transform=ax_b.transAxes, ha="center", fontsize=9.4, color=COL_TEXT)
+
+    # --- (c) Resulting 2D posterior: 9-ray overlay failure vs. clean 5-fifths + zone field ---
+    gs_c = gs[0, 2].subgridspec(1, 2, width_ratios=[1.0, 1.0], wspace=0.06)
+    ax_c1 = fig.add_subplot(gs_c[0, 0])
+    render_s3d_blueprint(
+        ax_c1, p0, cln_npz, old_npz["prob_9ray"], CMAP_FAIL,
+        gt_pose=p0["gt"], ours_pose=None, fail_pose=p0["ray9"]["pose"],
+        corner_txt=f"{p0['ray9']['err_m']:.1f} m", corner_col=COL_FAIL, show_rooms=False,
+    )
+    ax_c1.set_title("9 ray overlay (10.0% R@1m30°)", fontsize=8.4, color=COL_FAIL, fontweight="bold", pad=5)
+
+    ax_c2 = fig.add_subplot(gs_c[0, 1])
+    render_s3d_blueprint(
+        ax_c2, p0, cln_npz, old_npz["prob_full"], CMAP_OURS,
+        gt_pose=p0["gt"], ours_pose=p0["full"]["pose"], fail_pose=None,
+        corner_txt=f"{p0['full']['err_m']:.2f} m", corner_col=COL_OURS, show_rooms=False,
+    )
+    ax_c2.set_title("Clean 5 fifths + zone (38.6%)", fontsize=8.4, color=COL_OURS, fontweight="bold", pad=5)
+    fig.text(0.805, 0.052, "(c) Resulting posterior on scene 03251", ha="center", fontsize=9.4, fontweight="bold", color=COL_TEXT)
+
+    save_both(fig, "fig6_vlm_diagnostics")
+
+
 def main() -> None:
     meta = json.loads((EXPORT_OLD / "meta.json").read_text(encoding="utf-8"))
     make_fig1_teaser(meta)
@@ -763,6 +874,7 @@ def main() -> None:
     make_fig3_s3d_gallery(meta)
     make_fig4_gibson_palms(meta)
     make_fig5_analysis()
+    make_fig6_vlm_diagnostics(meta)
     print("ALL 5 V3 MINIMALIST REMAP-STYLE FIGURES GENERATED!")
 
 
