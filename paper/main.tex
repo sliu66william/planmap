@@ -1,0 +1,478 @@
+% CVPR 2027 Paper Template; see https://github.com/cvpr-org/author-kit
+
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+%%%%%%%%% PAPER TYPE
+\usepackage[pagenumbers]{cvpr}
+
+%%%%%%%%% PACKAGES & MACROS (before hyperref)
+\usepackage[T1]{fontenc}
+\usepackage{multirow}
+\usepackage{colortbl}
+\usepackage{array}
+\usepackage{bm}
+\usepackage{subcaption}
+
+% Kaiming He table style macros (native \footnotesize everywhere, zero \resizebox)
+\newcommand{\shline}{\specialrule{1pt}{0pt}{0pt}}
+\newcommand{\tablestyle}[2]{\setlength{\tabcolsep}{#1}\renewcommand{\arraystretch}{#2}\centering\footnotesize}
+\newlength\savewidth\newcommand\shlineThin{\noalign{\global\savewidth\arrayrulewidth\global\arrayrulewidth 0.5pt}\hline\noalign{\global\arrayrulewidth\savewidth}}
+
+% Disable automatic line-break hyphenation across the entire manuscript
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=1.6em
+
+\definecolor{baselinecolor}{gray}{.92}
+\definecolor{deemphgray}{HTML}{808080}
+
+\newcommand{\baseline}[1]{\cellcolor{baselinecolor}{#1}}
+\newcommand{\deemph}[1]{\textcolor{deemphgray}{#1}}
+
+\renewcommand{\paragraph}[1]{\vspace{.45em}\noindent\textbf{#1}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+\def\confName{CVPR}
+\def\confYear{2027}
+
+%%%%%%%%% TITLE
+\title{PlanMap: Compiling 2D Floorplans for Open World Localization}
+
+%%%%%%%%% AUTHORS
+\author{Sheng Liu \qquad Morteza Ziyadi}
+
+\begin{document}
+\maketitle
+
+%%%%%%%%% ABSTRACT
+\begin{abstract}
+A 2D floorplan is the most compact map of a built space, yet localizing a camera against one remains fragile outside benchmark apartments. Supervised ray networks overfit to their training layouts and fail in new buildings. Existing zero shot matchers avoid task training, but they still assume calibrated metric maps, opaque walls, residential room templates, and discrete grid filters. We observe that floorplan localization does not need a Vision Language Model (VLM) to measure geometry; instead, the map itself specifies which semantic cues are needed to break geometric ties. We present \textbf{PlanMap} around this idea. Before localization, an offline compiler translates any 2D plan, whether a labeled CAD blueprint, a bare wall grid, or a street directory, into visibility fields, doorway barriers, and a compact set of binary visual questions. At query time, analytical 3D surface normals and closed form weighted quantile scale alignment match depth rays to either metric plans in $SE(2)$ or unscaled PNG maps in $\mathrm{Sim}(2)$, while a single cached VLM prefill answers all compiled questions from first token logits. On video streams, continuous elastic submap optimization replaces recursive grid diffusion. Across Structured3D apartments, Gibson homes, 100 meter UCSC PALMS+ campus buildings, and the LaMAR LIN shopping district, PlanMap outperforms supervised baselines zero shot, reaches $100.0\%$ ($0.5\text{\,m}$) trajectory recall on Gibson, rescues relative depth on unscaled campus maps, and achieves $44.4\%$ $1\text{\,m}$ recall ($85.2\%$ at $5\text{\,m}$) on urban shopping streets.
+\end{abstract}
+
+%%%%%%%%% 1. INTRODUCTION
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig/fig1_teaser.pdf}
+\vspace{-3.0mm}
+\caption{\textbf{Open world localization on a 2D street floorplan (LaMAR LIN, Zurich).} \textbf{(a)} A handheld phone walks down an old town shopping alley past the \emph{Veltliner Keller} sign; our offline compiler indexes 2D street topology and 271 storefront signs. \textbf{(b)} Hardcoded residential prompts (\emph{bedroom, kitchen}) misfire outside homes and pull the trajectory into the wrong block ($42.8\text{\,m}$ error). \textbf{(c)} Pure depth ray geometry drifts into a parallel alley of similar width ($28.9\text{\,m}$ error). \textbf{(d)} PlanMap combines scale covariant ray physics with compiled street zones and signage to recover the trajectory ($0.81\text{\,m}$ error).}
+\label{fig:teaser}
+\vspace{-3.2mm}
+\end{figure*}
+
+Two dimensional floorplans are already available across nearly every built environment, from apartments and university halls to transit hubs and shopping streets~\cite{sedar,orienternet,maploc_snap}. Unlike dense 3D point clouds built via Structure from Motion or visual SLAM~\cite{colmap,glomap,sarlin2019coarse,inloc,orbslam3}, a 2D plan takes kilobytes to store and needs no prior 3D scanning pass. It also stays valid over years as furniture moves, pedestrians pass by, or seasonal displays change~\cite{boniardi2019,laser,f3loc,palmsplus}. Localizing a camera directly against such a 2D map offers a practical route to ubiquitous indoor and urban positioning.
+
+In unconstrained captures, however, existing floorplan localizers rarely generalize beyond the apartments they were built for. Supervised ray predictors~\cite{f3loc,unloc,semrayloc,discofloc,ye2026fusion} learn room priors from synthetic bedrooms and fail under domain shift; trained F3Loc~\cite{f3loc} drops to $0.0\%$ recall on real university hallways in UCSC PALMS+~\cite{palmsplus}. Modular depth ray matchers~\cite{palms,palmsplus,zfloc} avoid dataset training, yet they remain tied to metric map resolution, opaque wall assumptions, and closed world semantics. When a user downloads an unscaled PNG floorplan from a building directory, steps into a glass walled campus atrium, or walks along a retail street as in Figure~\ref{fig:teaser}, these assumptions fail together. Monocular depth rays~\cite{depthpro,metric3dv2,unidepth} shoot straight through glass curtain walls, unknown pixel scale invalidates metric residuals, and residential prompts such as \emph{bedroom} or \emph{kitchen} pull estimates far below pure geometry (Figure~\ref{fig:teaser}b). On sequential streams, classical Monte Carlo and histogram filters~\cite{dellaert1999mcl,thrun2005probabilistic,pfnet,f3loc} add a fourth bottleneck by convolving gridded beliefs with Gaussian noise at every step, diffusing hypotheses across thin walls.
+
+Can pretrained Vision Language Models (VLMs)~\cite{clip,llava,qwen2vl,qwen25vl,qwen3} unlock open world floorplan localization without task training or metric 3D maps? At first glance, standard VLMs seem ill suited for metric localization~\cite{spatialvlm}. They cannot trace wall distances to submeter accuracy, and drawing dense visual markers over an image~\cite{som} obscures thin doorframes while exceeding Vision Transformer (ViT) patch resolution~\cite{vit}. Yet floorplan localization never needs a VLM to measure continuous geometry. Monocular depth~\cite{midas,depthanything,dav2,depthpro} and analytical 3D surface normals already capture local wall structure up to global scale. Geometry only stalls at discrete semantic ambiguities~\cite{doppelgangers,remap}, such as telling a glass storefront apart from a solid wall, distinguishing symmetric twin rooms, or reading a shop sign across an alley (Figure~\ref{fig:teaser}c). Crucially, the 2D map itself already reveals which semantic cues exist in that environment, whether room polygons on an architectural plan, enclosure widths on a bare occupancy grid, or storefront names on a street directory.
+
+Based on this principle, we propose \textbf{PlanMap}, a training free localization and mapping framework overviewed in Figure~\ref{fig:pipeline}. Before localization, an offline compiler inspects the 2D floorplan once and translates its geometry and annotations into doorway barriers, frustum visibility cones, and a compact set of binary visual queries tailored to the map. At query time, PlanMap unprojects monocular depth into 3D surface normals in $0.15\text{\,ms}$ to reject horizontal clutter, and solves a closed form weighted quantile alignment~\cite{koenker1978} at every candidate pose. One asymmetric likelihood thus scores calibrated $SE(2)$ maps and unscaled $\mathrm{Sim}(2)$ PNG images alike. In parallel, a frozen VLM processes the clean RGB frame in one forward prefill, broadcasting cached Attention and state space states~\cite{mamba,gated_deltanet} to evaluate five coarse horizontal sectors and all compiled queries from Yes/No logits with zero generated tokens. On video sequences, PlanMap replaces recursive grid diffusion with direct $\mathrm{Sim}(2)$ keyframe gathering and continuous elastic pose graph refinement~\cite{huber1964,kummerle2011g2o}.
+
+We evaluate one shared PlanMap codebase across four public benchmarks: Structured3D~\cite{structured3d}, Gibson~\cite{gibson}, UCSC PALMS+~\cite{palmsplus}, and LaMAR LIN~\cite{lamar}. With zero training, single view PlanMap outperforms supervised F3Loc ($38.6\%$ vs.\ $25.8\%$) and matches UnLoc ($37.6\%$), while unscaled PNG panoramas reach $67.6\%$ recall ($0.35\text{\,m}$ median error). On Gibson streams, elastic optimization achieves $100.0\%$ recall within $0.5\text{\,m}$ and $89.2\%$ on unscaled PNG maps. On 100 meter glass campus buildings, PlanMap surpasses unmasked PALMS+ ($36.7\%$ vs.\ $30.4\%$) and rescues uncalibrated relative depth~\cite{dav2} from $0.0\%$ to $24.1\%$. On Zurich shopping streets, compiling storefront signs and retail zones lifts $1\text{\,m}$ recall from $7.4\%$ to $44.4\%$ ($85.2\%$ within $5\text{\,m}$).
+
+%%%%%%%%% 2. RELATED WORK
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Supervised floorplan and 2D map localization.}
+Early floorplan localizers extract room layout edges~\cite{boniardi2019} or semantic wall labels~\cite{sedar} to feed particle filters. Subsequent neural methods match image features to rendered 2D layout descriptors (LaLaLoc~\cite{laser}, LaLaLoc++~\cite{laser2}, LASER~\cite{laser_eccv}), align bird's eye neural maps outdoors (OrienterNet~\cite{orienternet}, SNAP~\cite{maploc_snap}), or regress 1D wall rays scored over a Directional ESDF (F3Loc~\cite{f3loc}, UnLoc~\cite{unloc}, SemRayLoc~\cite{semrayloc}, DisCo-FLoc~\cite{discofloc}, and depth semantic fusion~\cite{ye2026fusion}). While effective on the 3,000 synthetic apartments used for training, learned ray heads assume known metric map scale and degrade sharply when camera intrinsics, corridor dimensions, or building categories shift~\cite{palmsplus,zfloc}. PlanMap trains zero parameters and localizes on both metric CAD blueprints and unscaled PNG floorplans.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig/fig2_pipeline.pdf}
+\vspace{-2.8mm}
+\caption{\textbf{PlanMap overview.} \textbf{(a)} Given a natural RGB view (or video stream) and a metric or unscaled 2D floorplan, \textbf{(b)} PlanMap computes analytical 3D surface normals to downweight horizontal clutter and estimates pose scale $\hat{s}^*$ via a closed form weighted quantile. \textbf{(c)} Offline, the floorplan compiler builds open portal wall barriers, frustum visibility cones, and map specific visual queries $\mathcal{Q}(\mathcal{M})$. \textbf{(d)} Online, one cached VLM prefill scores five horizontal image fifths and all compiled queries via Yes/No logits with zero generated tokens, yielding \textbf{(e)} poses and trajectories in $SE(2)$ or $\mathrm{Sim}(2)$.}
+\label{fig:pipeline}
+\vspace{-3.0mm}
+\end{figure*}
+
+\paragraph{Zero shot indoor and urban localization.}
+Classical localization against 3D reconstructions relies on local feature matching~\cite{detone2018superpoint,superglue,lindenberger2023lightglue} within hierarchical SfM pipelines~\cite{colmap,sarlin2019coarse,inloc,lamar}, or feedforward 3D pointmaps~\cite{dust3r,vggt}, both of which require prebuilt 3D scene scans. On 2D floorplans, Monte Carlo and histogram filters~\cite{dellaert1999mcl,thrun2005probabilistic,pfnet,mcl_semantic} propagate discrete $SE(2)$ beliefs step by step under metric scale. Recent modular pipelines replace learned ray heads with foundation monocular depth~\cite{midas,marigold,metric3dv2,unidepth,dav2,depthpro} or promptable 2D segmentation~\cite{clip,clipseg}. PALMS~\cite{palms} and PALMS+~\cite{palmsplus} localize smartphone sweeps in university buildings using Depth Pro~\cite{depthpro}, though PALMS+ relies on manual human glass masks for peak accuracy. Z-FLoc~\cite{zfloc} matches 2D line and circle primitives on Gibson. PlanMap eliminates manual glass annotations, 2D segmentation networks, and Markov grid diffusion, scaling from apartments to urban shopping streets.
+
+\paragraph{Vision Language Models in geometric estimation.}
+Pretrained VLMs~\cite{llava,qwen2vl,qwen25vl,qwen3} and spatial prompting schemes~\cite{som,spatialvlm} struggle to regress continuous metric camera coordinates directly. Recent work in global SfM (REMAP~\cite{remap}) shows that VLMs excel instead as sparse semantic sensors paired with analytical solvers to break symmetry ties~\cite{doppelgangers}. PlanMap extends this division of labor to 2D floorplans: our compiler translates arbitrary map structure and storefront signage into coarse, ViT aligned queries~\cite{vit} evaluated in a single KV and recurrent state cached pass~\cite{mamba,gated_deltanet}.
+
+%%%%%%%%% 3. METHOD
+\section{Method}
+\label{sec:method}
+
+Figure~\ref{fig:pipeline} illustrates how PlanMap pairs scale covariant ray geometry with compiled Vision Language sensing. Sections~\ref{subsec:setup} and \ref{subsec:physics} formulate our physical ray likelihood over $SE(2)$ and $\mathrm{Sim}(2)$. Section~\ref{subsec:compiler} introduces the offline floorplan compiler and single prefill VLM sensor, and Section~\ref{subsec:slam} details continuous elastic trajectory optimization.
+
+\subsection{Problem Setup and Where Ray Matching Breaks}
+\label{subsec:setup}
+
+Let $\mathcal{M}$ be a 2D floorplan with walkable free space $\Omega \subset \mathbb{R}^2$. Given a single RGB image $I$ (or a sequence $\{I_t\}_{t=1}^T$ with relative odometry $\{\Delta\mathbf{p}_t\}$), we seek the camera pose $(\mathbf{x}_t, \theta_t) \in \Omega \times \mathbb{S}^1 \subset SE(2)$. Whenever map resolution or sensor depth scale is unknown, we jointly estimate global scale $s \in \mathbb{R}_{>0}$ over $\mathrm{Sim}(2)$. On the map side, ray casting over $\mathcal{M}$ precomputes the Directional ESDF $D(\mathbf{x}, \vartheta) > 0$~\cite{f3loc}, which stores the distance from $\mathbf{x} \in \Omega$ to the nearest boundary along world azimuth $\vartheta \in \mathbb{S}^1$. On the image side, a monocular depth model~\cite{depthpro,dav2} predicts depth $Z(u,v) > 0$ on gravity aligned RGB~\cite{omnidata}, from which we extract $V$ horizontal rays $\{(r_i, \phi_i)\}_{i=1}^V$ with range $r_i > 0$ at camera bearing $\phi_i$.
+
+Standard ray matching scores $(\mathbf{x}, \theta)$ via the symmetric discrepancy $\sum_{i=1}^V |r_i - D(\mathbf{x}, \theta + \phi_i)|$. Three physical phenomena break this objective in the wild. First, indoor furniture and pedestrians shorten rays ($r_i < D(\mathbf{x},\theta+\phi_i)$), whereas windows and open glass storefronts let depth rays pass beyond the mapped wall ($r_i > D(\mathbf{x},\theta+\phi_i)$), heavily penalizing the true pose. Second, under unknown scale $s$, symmetric regression over $\log(D/r_i)$ biases $\hat{s}$ upward whenever clutter shortens a subset of rays, while naive residual normalization lets $s \to 0$ collapse poses into small alcoves. Third, repeated bedrooms, hallways, and street canyons produce identical ray profiles across distinct locations, creating multimodal ties that geometry alone cannot resolve.
+
+\subsection{Scale Covariant Ray Physics}
+\label{subsec:physics}
+
+\paragraph{Scale invariant 3D surface normals.}
+Rather than running a 2D segmentation network~\cite{clipseg} to mask clutter, we unproject depth $Z(u,v)$ through camera intrinsics $\mathbf{K} \in \mathbb{R}^{3\times 3}$ and compute analytical surface normals on GPU in $0.15\text{\,ms}$:
+\begin{equation}
+\mathbf{P}(u,v) = Z(u,v)\,\mathbf{K}^{-1}[u, v, 1]^\top, \quad
+\mathbf{n}(u,v) = \frac{\partial_u \mathbf{P} \times \partial_v \mathbf{P}}{\|\partial_u \mathbf{P} \times \partial_v \mathbf{P}\|_2}.
+\label{eq:normals}
+\end{equation}
+Because $\mathbf{P}(u,v)$ is homogeneous of degree one in $Z$, rescaling $Z \mapsto c Z$ for any $c > 0$ scales both numerator and denominator by $c^2$, leaving $\mathbf{n}(u,v)$ strictly invariant to global depth scale. Vertical walls and doors satisfy $n_y \approx 0$, whereas horizontal floors, beds, and tables satisfy $|n_y| \approx 1$. Pooling column verticality $v_i = \exp(-n_{y,i}^2 / 2\sigma_n^2) \in (0, 1]$ and combining it with sector VLM probabilities $(p_{g,i}, p_{d,i}, p_c) \in [0, 1]^3$ for glass, open doors, and clutter decouples solid wall weight $w_i$ from boundary opacity $o_i$. Writing $\Pi_{[a,b]}(z) = \min(\max(z, a), b)$ for interval projection:
+\begin{align}
+w_i &= \Pi_{[w_{\min},\,1]}\!\big(v_i(1 - \gamma_g p_{g,i} - \gamma_d p_{d,i})(1 - \gamma_c p_c)\big), \nonumber\\
+o_i &= \Pi_{[o_{\min},\,1]}\!\big(1 - \eta_g p_{g,i} - \eta_d p_{d,i}\big).
+\label{eq:weights}
+\end{align}
+Horizontal clutter lowers $w_i$ while keeping $o_i$ near one, so rays crossing solid walls remain penalized. Glass facades and open doors lower $o_i$, allowing depth rays to see past transparent boundaries without rejecting the true pose.
+
+\paragraph{Closed form weighted quantile scale alignment.}
+In $\mathrm{Sim}(2)$, unoccluded wall rays satisfy $s\,r_i \approx d_i(\mathbf{x},\theta)$, where $d_i(\mathbf{x},\theta) = D(\mathbf{x}, \theta + \phi_i)$. Setting $\mu = \log s$ and $u_i(\mathbf{x},\theta) = \log(d_i(\mathbf{x},\theta) / r_i)$, foreground clutter creates positive outliers in $u_i$ while glass pass through creates negative outliers. Denoting $[z]_+ = \max(z, 0)$, minimizing the asymmetric check loss~\cite{koenker1978} yields an exact closed form initializer at every $(\mathbf{x}, \theta)$ via the weighted $q$th quantile:
+\begin{align}
+\hat{\mu}_0(\mathbf{x},\theta) &= \argmin_{\mu \in \mathbb{R}} \sum_{i=1}^V w_i \Big[\lambda_t [\mu - u_i]_+ + \lambda_s [u_i - \mu]_+\Big] \nonumber\\
+&= \operatorname{wQuantile}_q\!\big(\{u_i\}_{i=1}^V, \{w_i\}_{i=1}^V\big),
+\label{eq:quantile}
+\end{align}
+with quantile level $q = \lambda_s / (\lambda_t + \lambda_s) \in (0, 1)$. Over the trimmed inlier set $\mathcal{I} = \{i : |u_i - \hat{\mu}_0| \le \kappa\}$ and metric prior precision $\beta_s \ge 0$, one quadratic refinement step gives $\hat{s}^* = e^{\hat{\mu}^*}$ in closed form:
+\begin{equation}
+\hat{\mu}^*(\mathbf{x},\theta) = \frac{\sum_{i \in \mathcal{I}} w_i\, u_i(\mathbf{x},\theta)}{\beta_s + \sum_{i \in \mathcal{I}} w_i}.
+\label{eq:scale_refine}
+\end{equation}
+Sending $\beta_s \to \infty$ fixes $\hat{s}^* \equiv 1$ for calibrated $SE(2)$, whereas $\beta_s = 0$ solves unconstrained $\mathrm{Sim}(2)$.
+
+When $\beta_s = 0$, dividing residuals by a fixed map constant favors $\hat{s}^* \to 0$ inside narrow alcoves where $d_i \to 0$. We prevent alcove collapse with the scale covariant normalizer $\eta(\hat{s}^*) = \hat{s}^* r_{\mathrm{ref}}$ for $\beta_s = 0$ (where $r_{\mathrm{ref}} = \operatorname{quantile}_{0.45}(\{r_i\})$) and architectural clearance $\eta(1) = \ell_{\mathrm{arch}}$ for $\beta_s \to \infty$. Defining normalized wall weights $\tilde{w}_i = w_i / (\frac{1}{V}\sum_{j=1}^V w_j)$ and residuals $\tilde{\delta}_i(\mathbf{x},\theta) = (\hat{s}^* r_i - d_i(\mathbf{x},\theta)) / \eta(\hat{s}^*)$, our asymmetric ray log likelihood is
+\begin{align}
+\mathcal{L}_{\mathrm{ray}}(\mathbf{x},\theta) &= \frac{1}{V} \sum_{i=1}^V \Big[
+\alpha_h \tilde{w}_i \exp\!\Big({-\frac{\tilde{\delta}_i^2}{2\sigma_r^2}}\Big) \nonumber\\
+&\quad - \lambda_t o_i [\tilde{\delta}_i - \tau]_+
+- \lambda_s w_i [-\tilde{\delta}_i - \tau]_+
+\Big].
+\label{eq:ray_ll}
+\end{align}
+For $\beta_s = 0$, $\tilde{\delta}_i = (r_i - d_i / \hat{s}^*) / r_{\mathrm{ref}}$ is invariant under arbitrary rescalings $(r_i, D) \mapsto (c_1 r_i, c_2 D)$ for all $c_1, c_2 > 0$.
+
+\subsection{Open World Floorplan Compilation}
+\label{subsec:compiler}
+
+\paragraph{Compiled spatial fields.}
+To operate beyond residential room lists, our compiler $\mathcal{C}(\mathcal{M})$ processes $\mathcal{M}$ once offline and builds four spatial structures (Figure~\ref{fig:pipeline}c). First, removing doorway segments from the wall graph and applying a linear time Euclidean distance transform~\cite{felzenszwalb2012} yields a permanent wall barrier $B(\mathbf{x}) \ge 0$, so open portals retain $B(\mathbf{x}) > 0$ while structural walls satisfy $B(\mathbf{x}) = 0$. Second, let $z(\mathbf{x}) \in \{0, 1, \dots, M\}$ index the semantic zones on $\mathcal{M}$ ($0$ for unlabeled space) and let $z_{\mathrm{ray}}(\mathbf{x}, \vartheta)$ be the zone hit by ray $(\mathbf{x}, \vartheta)$. Over forward frustum bearings $\mathcal{F}$ and five horizontal camera fifths $\{\mathcal{S}_k\}_{k=1}^5$ centered at $\{\psi_k\}_{k=1}^5$, $\mathcal{C}(\mathcal{M})$ precomputes frustum zone visibility $v_m$ and max pooled aperture indicators $A_{5,c} \in \{0, 1\}$ ($c \in \{\mathrm{door}, \mathrm{glass}\}$):
+\begin{align}
+v_m(\mathbf{x},\theta) &= (1 - \rho_f)\,\mathbb{I}[z(\mathbf{x}){=}m] \nonumber\\
+&\quad + \frac{\rho_f}{|\mathcal{F}|}\sum_{\phi \in \mathcal{F}} \mathbb{I}[z_{\mathrm{ray}}(\mathbf{x},\theta{+}\phi){=}m], \nonumber\\
+A_{5,c}(\mathbf{x},\theta{+}\psi_k) &= \max_{\phi \in \mathcal{S}_k} A_c(\mathbf{x},\theta{+}\phi),
+\label{eq:compiled_fields}
+\end{align}
+ensuring that narrow portals are not penalized by adjacent wall jambs. Fourth, when $\mathcal{M}$ contains text POIs or storefront signs $\{(\tau_l, \mathbf{p}_l)\}_{l=1}^L$, $\mathcal{C}(\mathcal{M})$ precomputes unoccluded line of sight masks $V_{\mathrm{los}}(\mathbf{x}, l) \in \{0, 1\}$ and bearing angles $\alpha_l(\mathbf{x}) \in \mathbb{S}^1$ from DESDF rays.
+
+This compiler supports three common map tiers without changing online inference. On labeled CAD plans, $\mathcal{C}(\mathcal{M})$ compiles exact room names into the query set $\mathcal{Q}(\mathcal{M})$. On bare wall rasters (\eg, Gibson), it partitions $\Omega$ by normalized clearance into scale invariant topological zones (\emph{corridor, open hall, compact room}). On unannotated urban maps accompanied by offline mapping photos (\eg, LaMAR LIN), it projects VLM zone profiles and legible storefront text onto ray cast facades to form a 2D street directory.
+
+\paragraph{Single prefill VLM sensing.}
+A $512\text{\,px}$ wide image spans roughly $18$ horizontal ViT patches ($28\times 28\text{\,px}$)~\cite{vit,qwen25vl}, or barely $1.2$ patches per $10^\circ$ ray. Overlaying dense visual markers~\cite{som} obscures doorframes and bleeds across adjacent tokens. Instead, we pass the clean RGB frame once and query five horizontal fifths $\psi_1,\dots,\psi_5$ ($\sim\!3.6$ patches per sector) alongside $\mathcal{Q}(\mathcal{M})$. From one visual prefill, we broadcast Attention KV caches and hybrid Gated DeltaNet recurrent states~\cite{mamba,gated_deltanet,qwen3} across all $|\mathcal{Q}|$ prompt suffixes, extracting each probability $p_q = (1 + \exp(\ell_{q,\mathrm{No}} - \ell_{q,\mathrm{Yes}}))^{-1}$ from first token logits with zero generated tokens.
+
+Sector detections score poses via prior calibrated Bernoulli log odds with prior $\pi_c \in (0, 1)$, paired with a coarse three sector term $\mathcal{L}_{\mathrm{sec3}}$ and generative zone mixture:
+\begin{align}
+\mathcal{L}_{\mathrm{ap}}(\mathbf{x},\theta) &= \frac{1}{5}\sum_{k=1}^5 \sum_{c} \bigg[
+A_{5,c}(\mathbf{x},\theta{+}\psi_k)\log\frac{p_{c,k}}{\pi_c} \nonumber\\
+&\qquad + \big(1 - A_{5,c}(\mathbf{x},\theta{+}\psi_k)\big)\log\frac{1 - p_{c,k}}{1 - \pi_c}
+\bigg], \label{eq:ap5} \\
+\mathcal{L}_{\mathrm{zone}}(\mathbf{x},\theta) &= \log\!\bigg(\epsilon + v_0(\mathbf{x},\theta) p_0 + \sum_{m=1}^M v_m(\mathbf{x},\theta)\, p_m\bigg),
+\label{eq:zone_ll}
+\end{align}
+where $v_0(\mathbf{x},\theta) = 1 - \sum_{m=1}^M v_m(\mathbf{x},\theta)$ and $p_0 = \Pi_{[p_{\min}, p_{\max}]}(1 - \gamma_0 \max_m p_m)$ downweights unlabeled space when a known zone is confidently observed. When scene text detections $\{(\hat{\tau}_j, \psi_{k_j})\}$ are read, character trigram similarity $S(\hat{\tau}_j, \tau_l) \in [0, 1]$ scores visible POIs under geodesic angle distance $d_{\mathbb{S}^1}(\alpha, \beta) = |\operatorname{atan2}(\sin(\alpha-\beta), \cos(\alpha-\beta))|$:
+\begin{align}
+\mathcal{L}_{\mathrm{text}}(\mathbf{x},\theta) &= \sum_{j} \max_{1 \le l \le L} S(\hat{\tau}_j, \tau_l)\,V_{\mathrm{los}}(\mathbf{x},l) \nonumber\\
+&\qquad\quad \cdot \exp\!\Big({-\frac{d_{\mathbb{S}^1}(\theta{+}\psi_{k_j},\, \alpha_l(\mathbf{x}))^2}{2\sigma_\psi^2}}\Big).
+\label{eq:text}
+\end{align}
+The combined single frame log posterior is $\mathcal{L}(\mathbf{x},\theta) = \mathcal{L}_{\mathrm{ray}}(\mathbf{x},\theta) + w_{\mathrm{ap}}\mathcal{L}_{\mathrm{ap}}(\mathbf{x},\theta) + w_{\mathrm{sec}}\mathcal{L}_{\mathrm{sec3}}(\mathbf{x},\theta) + w_{\mathrm{zone}}\mathcal{L}_{\mathrm{zone}}(\mathbf{x},\theta) + w_{\mathrm{text}}\mathcal{L}_{\mathrm{text}}(\mathbf{x},\theta)$.
+
+\subsection{Elastic Trajectory Optimization}
+\label{subsec:slam}
+
+On sequential streams with relative odometry $\{\Delta\mathbf{p}_t\}$, recursive grid filters~\cite{thrun2005probabilistic,f3loc} diffuse probability mass across walls at every step. PlanMap avoids Markov grid diffusion. Given $K$ keyframes with precomputed score volumes $(\mathcal{L}_k, \hat{\mu}_k^*)$ and relative offsets $(\Delta\mathbf{x}_{k\leftarrow t}, \Delta\theta_{k\leftarrow t})$, candidate $(\mathbf{x}_t, \theta_t, s) \in \mathrm{Sim}(2)$ induces keyframe poses $\hat{\mathbf{x}}_k = \mathbf{x}_t + s\mathbf{R}(\theta_t)\Delta\mathbf{x}_{k\leftarrow t}$ and $\hat{\theta}_k = \theta_t + \Delta\theta_{k\leftarrow t}$, with $\mathbf{R}(\theta) \in SO(2)$. Defining the permanent wall chord barrier $\mathcal{C}_{\mathrm{wall}}(\hat{\mathbf{x}}_{k-1}, \hat{\mathbf{x}}_k) = \max_{\xi \in [0,1]} [b_{\min} - B((1-\xi)\hat{\mathbf{x}}_{k-1} + \xi\hat{\mathbf{x}}_k)]_+$, we gather keyframe scores over $(\mathbf{x}_t, \theta_t)$ and scales $s \in \mathcal{S}$:
+\begin{align}
+\mathcal{J}(\mathbf{x}_t, \theta_t, s) &= \sum_{k=1}^K \omega_k \Big[
+\mathcal{L}_k(\hat{\mathbf{x}}_k, \hat{\theta}_k)
+- \gamma_s \big(\log s - \hat{\mu}_k^*(\hat{\mathbf{x}}_k, \hat{\theta}_k)\big)^2
+\Big] \nonumber\\
+&\quad - \lambda_{\mathrm{bar}} \sum_{k=2}^K \mathcal{C}_{\mathrm{wall}}(\hat{\mathbf{x}}_{k-1}, \hat{\mathbf{x}}_k).
+\label{eq:submap}
+\end{align}
+Open doorways satisfy $B(\mathbf{x}) \ge b_{\min}$ and incur zero barrier cost, whereas chords crossing structural walls are rejected. Initialized from the sharpest local ray peak within the top submap basin, continuous elastic optimization refines $\{(\mathbf{x}_k, \theta_k)\}_{k=1}^K$ and scale $s > 0$ jointly under the Huber loss $\rho_\delta(\cdot)$~\cite{huber1964} and odometry covariance $\bm{\Sigma}$~\cite{kummerle2011g2o}:
+\begin{align}
+\min_{\{(\mathbf{x}_k, \theta_k)\},\, s > 0}\; &\sum_{k=1}^K \sum_{i=1}^V w_{k,i}\,\rho_\delta\!\big(s\,r_{k,i} - D(\mathbf{x}_k, \theta_k + \phi_i)\big) \nonumber\\
+&\quad + \kappa_{\mathrm{vo}} \sum_{k=2}^K \big\|\Delta\mathbf{p}_{k,k-1}(\mathbf{x},\theta) - \Delta\mathbf{p}_{k,k-1}^{\mathrm{vo}}\big\|_{\bm{\Sigma}}^2.
+\label{eq:elastic}
+\end{align}
+This continuous objective absorbs odometry scale and heading drift directly into the floorplan geometry.
+
+%%%%%%%%% 4. EXPERIMENTS
+\section{Experiments}
+\label{sec:experiments}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig/fig3_s3d_gallery.pdf}
+\vspace{-2.8mm}
+\caption{\textbf{Single view Structured3D localization (\texttt{persp80}).} From left to right: clean RGB input, analytical 3D surface verticality relief, geometry only posterior, and PlanMap posterior. Compiled room visibility and five sector door and window cues break twin room and corridor symmetries, reducing localization error from $7.9\text{\,m}$ to $11.4\text{\,m}$ down to $0.14\text{\,m}$ to $0.28\text{\,m}$.}
+\label{fig:s3d_gallery}
+\vspace{-3.0mm}
+\end{figure*}
+
+We evaluate PlanMap across synthetic apartments, multi room homes, glass walled university buildings, and urban shopping streets, under both calibrated metric $SE(2)$ and unscaled $\mathrm{Sim}(2)$ protocols.
+
+\subsection{Experimental Setup}
+\label{subsec:exp_setup}
+
+\paragraph{Benchmarks.}
+Structured3D~\cite{structured3d} comprises all $150$ official perspective test scenes ($80^\circ$ FOV, $n{=}1{,}002$) and $100$ panorama test scenes ($n{=}672$). Gibson~\cite{gibson,f3loc} evaluates all $9$ official test homes on sequential trajectories (\texttt{gibson\_t}) and static snapshots (\texttt{gibson\_f}). UCSC PALMS+~\cite{palmsplus} tests $79$ smartphone sweeps across four 100 meter university buildings (\texttt{BE, E2, PS, SVC}). Finally, ETH Zurich's LaMAR LIN~\cite{lamar} evaluates handheld \texttt{iPhone} and head mounted \texttt{HoloLens} walks across a $166\text{\,m}\times 274\text{\,m}$ shopping district against a 2D directory compiled solely from offline mapping sessions.
+
+\paragraph{Evaluation and defaults.}
+Following standard protocols~\cite{f3loc,palmsplus,lamar}, we report pose recall within $0.5\text{\,m}$, $1.0\text{\,m}$ (with $30^\circ$ heading tolerance where applicable), and $5.0\text{\,m}$ on urban walks, alongside median error and trajectory RMSE. Unless noted, PlanMap pairs focal calibrated \texttt{DepthPro}~\cite{depthpro} with prefix cached \texttt{Qwen3.8} \texttt{27B}~\cite{qwen3} on one NVIDIA A100 GPU using identical ray physics parameters across all datasets: $q{=}0.70$, $\sigma_n{=}0.35$, $(\gamma_g,\gamma_d,\gamma_c){=}(0.55,0.35,0.35)$, and $(\eta_g,\eta_d){=}(0.85,0.55)$. To test $\mathrm{Sim}(2)$ invariance ($\beta_s{=}0$), floorplans are rasterized as unscaled PNG images stretched by $73.4\times$.
+
+\subsection{Comparisons on Public Benchmarks}
+\label{subsec:system_comparison}
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{Structured3D benchmark} across all 150 perspective scenes ($n{=}1{,}002$) and 100 panorama scenes ($n{=}672$). Gray rows denote in domain networks trained on 3,000 apartments with extra semantic supervision.}
+\label{tab:main_s3d}
+\vspace{-1.4mm}
+\tablestyle{2.0pt}{1.07}
+\begin{tabular}{llcccc}
+method & setting & R@0.5 & R@1.0 & 1m30$^\circ$ & Med \\
+\shline
+\multicolumn{6}{l}{\textcolor{deemphgray}{\scriptsize\emph{\textbf{Single Frame Perspective} (\textnormal{\texttt{persp80}})}}} \\
+\deemph{DisCo~\cite{discofloc} / Ye~\cite{ye2026fusion}} & \deemph{Sup.\ (3k)} & \deemph{--} & \deemph{--} & \deemph{73.6/71.4} & \deemph{--} \\
+\deemph{SemRayLoc~\cite{semrayloc}} & \deemph{Sup.\ (3k)} & \deemph{--} & \deemph{--} & \deemph{57.5} & \deemph{--} \\
+\shlineThin
+F3Loc~\cite{f3loc} & Sup.\ (3k) & -- & -- & 25.8 & -- \\
+UnLoc~\cite{unloc} & Sup.\ (3k) & -- & -- & 37.6 & -- \\
+Geom + 3D Normal & Zero $SE(2)$ & 8.9 & 14.4 & 13.2 & 4.61 \\
+PlanMap (PNG) & Zero $\mathrm{Sim}(2)$ & 19.5 & 32.7 & 30.1 & 2.64 \\
+\baseline{PlanMap (Ours)} & \baseline{Zero $SE(2)$} & \baseline{\textbf{25.0}} & \baseline{\textbf{41.3}} & \baseline{\textbf{38.6}} & \baseline{\textbf{2.02}} \\
+\deemph{PlanMap Top 6} & \deemph{Zero $SE(2)$} & \deemph{44.9} & \deemph{67.4} & \deemph{65.8} & \deemph{0.55} \\
+\shline
+\multicolumn{6}{l}{\textcolor{deemphgray}{\scriptsize\emph{\textbf{$360^\circ$ Panorama} (\textnormal{\texttt{pano360}})}}} \\
+Geom + 3D Normal & Zero $SE(2)$ & 23.7 & 30.5 & 24.1 & 3.06 \\
+PlanMap (PNG) & Zero $\mathrm{Sim}(2)$ & \textbf{60.3} & \textbf{69.2} & \textbf{67.6} & \textbf{0.35} \\
+\baseline{PlanMap (Ours)} & \baseline{Zero $SE(2)$} & \baseline{57.4} & \baseline{67.7} & \baseline{66.5} & \baseline{0.40} \\
+\deemph{PlanMap Top 6} & \deemph{Zero $SE(2)$} & \deemph{75.2} & \deemph{87.5} & \deemph{87.5} & \deemph{0.30} \\
+\end{tabular}
+\vspace{-2.2mm}
+\end{table}
+
+\paragraph{Structured3D.}
+Table~\ref{tab:main_s3d} compares zero shot PlanMap against supervised networks trained on 3,000 Structured3D apartments. Pure wall geometry with 3D surface normals reaches only $13.2\%$ single view recall because bedrooms and hallways frequently repeat across an apartment (Figure~\ref{fig:s3d_gallery}). Compiling blueprint room labels and five sector apertures lifts zero shot PlanMap to $38.6\%$ at $1\text{\,m}/30^\circ$ ($41.3\%$ at $1.0\text{\,m}$), outperforming supervised F3Loc ($25.8\%$) by $12.8$ points and matching 50 epoch UnLoc ($37.6\%$). Even when the blueprint is given only as an unscaled $73.4\times$ PNG image ($\mathrm{Sim}(2)$), single view PlanMap reaches $30.1\%$, still ahead of metric supervised F3Loc. On $360^\circ$ panoramas, unscaled $\mathrm{Sim}(2)$ reaches $67.6\%$ ($0.35\text{\,m}$ median error), matching calibrated $SE(2)$ ($66.5\%$).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig/fig4_gibson_palms.pdf}
+\vspace{-2.8mm}
+\caption{\textbf{Sequential home trajectories and 100 meter glass campus buildings.} \textbf{(a)} On Gibson \texttt{Stokes}, elastic submap optimization eliminates corridor drift ($0.14\text{\,m}$ vs.\ $8.2\text{\,m}$ without surface physics). \textbf{(b, c)} On UCSC PALMS+ \texttt{BE} and \texttt{PS}, analytical 3D normals and five sector glass opacity prevent $42\text{\,m}$ to $51\text{\,m}$ curtain wall pass through failures without manual glass masks.}
+\label{fig:gibson_palms}
+\vspace{-3.0mm}
+\end{figure*}
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{Gibson trajectory benchmark (\texttt{gibson\_t}, all 9 test homes).} We report recall at $1.0\text{\,m}$ and $0.5\text{\,m}$ plus RMSE ($\text{m}$) at $T{=}100$, alongside shorter horizons $T{=}50, 15$.}
+\label{tab:main_gibson}
+\vspace{-1.4mm}
+\tablestyle{1.8pt}{1.07}
+\begin{tabular}{llccccc}
+method & setting & $T{=}100$ & @0.5m & $T{=}50$ & $T{=}15$ & RMSE \\
+\shline
+PF-Net~\cite{pfnet,f3loc} & Sup.\ $SE(2)$ & 72.2 & -- & -- & -- & 0.410 \\
+F3Loc~\cite{f3loc} & Sup.\ $SE(2)$ & 97.2 & -- & -- & -- & 0.260 \\
+UnLoc~\cite{unloc} & Sup.\ $SE(2)$ & 97.3 & -- & -- & \textbf{81.3} & 0.280 \\
+Z-FLoc~\cite{zfloc} & Zero $SE(2)$ & 99.5 & -- & \textbf{91.0} & 66.7 & 0.160 \\
+\shlineThin
+PlanMap (PNG) & Unscaled & 89.2 & 83.8 & 83.3 & -- & 0.179 \\
+PlanMap (+Drift) & 2.5\% Drift & \textbf{100.0} & \textbf{100.0} & -- & -- & 0.158 \\
+\baseline{PlanMap (Ours)} & \baseline{Zero $SE(2)$} & \baseline{\textbf{100.0}} & \baseline{\textbf{100.0}} & \baseline{88.5} & \baseline{61.2} & \baseline{\textbf{0.141}} \\
+\end{tabular}
+\vspace{-2.2mm}
+\end{table}
+
+\paragraph{Gibson.}
+Table~\ref{tab:main_gibson} evaluates sequential localization across all 9 Gibson test homes. Because Gibson maps are bare occupancy rasters, the compiler automatically extracts scale invariant enclosure topology alongside open portal wall barriers. At $T{=}100$, elastic optimization reaches $100.0\%$ recall at both $1.0\text{\,m}$ and $0.5\text{\,m}$ with $0.141\text{\,m}$ RMSE, surpassing supervised F3Loc ($0.260\text{\,m}$), UnLoc ($0.280\text{\,m}$), and zero shot Z-FLoc ($99.5\%$, $0.160\text{\,m}$). Adding $2.5\%$ step noise and $0.25^\circ/\text{m}$ heading drift leaves $0.5\text{\,m}$ recall unchanged at $100.0\%$ ($0.158\text{\,m}$ RMSE). When both the PNG map ($73.4\times$) and odometry ($0.37\times$) are unscaled, $\mathrm{Sim}(2)$ PlanMap still reaches $89.2\%$ recall ($0.179\text{\,m}$ RMSE). On static snapshots (\texttt{gibson\_f}), zero shot PlanMap also exceeds supervised F3Loc ($41.6\%$ vs.\ $38.0\%$ single view; $46.3\%$ four view).
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{UCSC PALMS+ campus benchmark} across four 100 meter buildings ($n{=}79$ scans). PlanMap uses zero manual glass masks and rescues relative depth (\texttt{DAv2}) on unscaled PNG maps.}
+\label{tab:main_palms}
+\vspace{-1.4mm}
+\tablestyle{2.8pt}{1.07}
+\begin{tabular}{llcccc}
+method & scale / mask & R@0.5 & R@1.0 & 1m30$^\circ$ & Top 6 \\
+\shline
+F3Loc~\cite{f3loc,palmsplus} & Metric / None & -- & 0.0 & -- & -- \\
+PALMS~\cite{palms,palmsplus} & Metric / None & -- & 7.6 & -- & -- \\
+PALMS+~\cite{palmsplus} & Metric / None & -- & 30.4 & -- & -- \\
+\deemph{PALMS+ (human)} & \deemph{Metric / Manual} & \deemph{--} & \deemph{38.0} & \deemph{--} & \deemph{--} \\
+\shlineThin
+DAv2 Baseline & Metric / None & 0.0 & 0.0 & 0.0 & 6.3 \\
+PlanMap (\texttt{DAv2}) & Unscaled PNG & 19.0 & 24.1 & 24.1 & 38.0 \\
+PlanMap (\texttt{DP}) & Unscaled PNG & 16.5 & 21.5 & 21.5 & 45.6 \\
+\baseline{PlanMap (Ours)} & \baseline{Metric / None} & \baseline{\textbf{25.3}} & \baseline{\textbf{36.7}} & \baseline{\textbf{35.4}} & \baseline{\textbf{54.4}} \\
+\end{tabular}
+\vspace{-2.2mm}
+\end{table}
+
+\paragraph{UCSC PALMS+.}
+Table~\ref{tab:main_palms} and Figure~\ref{fig:gibson_palms}b, c evaluate 100 meter university buildings with extensive glass curtain walls. Without human glass annotations, PlanMap reaches $36.7\%$ recall at $1.0\text{\,m}$ ($54.4\%$ Top 6), outperforming unmasked PALMS+ ($30.4\%$) by $6.3$ points and approaching manually masked PALMS+ ($38.0\%$). On the glass walled Physical Sciences (\texttt{PS}) building, PlanMap reaches $61.1\%$ ($0.71\text{\,m}$ median error) compared to $5.6\%$ for symmetric $L_1$. Furthermore, whereas uncalibrated \texttt{DAv2}~\cite{dav2} collapses to $0.0\%$ under metric scoring, weighted quantile $\mathrm{Sim}(2)$ alignment lifts \texttt{DAv2} to $24.1\%$ directly on unscaled PNG campus maps.
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{LaMAR LIN shopping district benchmark} ($166\text{\,m}\times 274\text{\,m}$, Zurich, $T{=}75$). We report handheld \texttt{iPhone} metrics and combined \texttt{iPhone+HoloLens} recall ($n{=}42$).}
+\label{tab:main_lamar}
+\vspace{-1.4mm}
+\tablestyle{2.4pt}{1.07}
+\begin{tabular}{lccccc}
+method (\texttt{iPhone} / All) & R@1m & R@2m & R@5m & Med & All@1/5m \\
+\shline
+8 Apartment Prompts & 7.4 & 22.2 & 44.4 & 6.24 & 16.7 / 54.8 \\
+PlanMap ($\mathrm{Sim}(2)$ PNG) & 7.4 & 33.3 & 55.6 & 3.06 & 7.1 / 54.8 \\
+Geom + 3D Normal & 33.3 & 48.2 & 74.1 & 2.11 & 31.0 / 69.1 \\
++ Commercial Zones & 40.7 & 51.9 & 70.4 & 1.99 & 40.5 / 71.4 \\
+\baseline{+ Storefront Signs (Ours)} & \baseline{\textbf{44.4}} & \baseline{\textbf{59.3}} & \baseline{\textbf{85.2}} & \baseline{\textbf{1.30}} & \baseline{\textbf{42.9}/\textbf{83.3}} \\
+\end{tabular}
+\vspace{-2.2mm}
+\end{table}
+
+\paragraph{LaMAR LIN.}
+Table~\ref{tab:main_lamar} tests open world transfer to Zurich's historic shopping streets. Applying fixed residential prompts (\emph{bedroom, kitchen, bath}) outside homes causes severe negative transfer, cutting \texttt{iPhone} $1\text{\,m}$ recall from $33.3\%$ (geometry alone) down to $7.4\%$. Compiling commercial street zones restores positive semantic guidance ($40.7\%$), and adding 271 compiled storefront and street plaque POIs (\eg, \emph{MaxMara, Celine, Veltliner Keller}) lifts \texttt{iPhone} recall to $44.4\%$ at $1\text{\,m}$ and $85.2\%$ at $5\text{\,m}$ ($1.30\text{\,m}$ median error), with head mounted \texttt{HoloLens} streams likewise reaching $40.0\%$ at $1\text{\,m}$ and $80.0\%$ at $5\text{\,m}$. On shorter $T{=}40$ walks ($n{=}69$), storefront compilation improves overall $1\text{\,m}$ recall fivefold ($4.4\% \to 21.7\%$).
+
+%%%%%%%%% 5. ABLATION STUDIES
+\section{Ablation Studies}
+\label{sec:ablations}
+
+We now study each component of PlanMap in detail. Default settings are marked in \colorbox{baselinecolor}{gray}.
+
+\subsection{Compiled Cues and Patch Granularity}
+\label{subsec:ab_cues}
+
+Table~\ref{tab:ab_factors} isolates the contribution of each compiled field on Structured3D. Depth rays paired with 3D surface normals achieve $13.2\%$ single view recall because twin bedrooms and hallways have identical dimensions. Adding five sector VLM apertures (Eq.~\eqref{eq:ap5}) raises single view recall to $24.8\%$ and jumps unscaled panorama recall by $+29.4$ points ($28.6\% \to 58.0\%$). By contrast, drawing 9 narrow ray markers~\cite{som} directly onto the $512\text{\,px}$ image drops aperture recall to $10.0\%$: adjacent $10^\circ$ markers fall inside the same $28\times 28$ ViT patch~\cite{vit} while obscuring thin doorframes. Querying five clean horizontal fifths respects ViT token resolution and reduces VLM latency by $2.5\times$. Adding frustum zone visibility (Eq.~\eqref{eq:zone_ll}) lifts recall to $35.4\%$, and full PlanMap reaches $38.6\%$ ($67.6\%$ on unscaled panoramas).
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{Compiled cue decomposition} on Structured3D perspective ($n{=}1{,}002$) and panorama ($n{=}672$, metric and $73.4\times$ PNG).}
+\label{tab:ab_factors}
+\vspace{-1.4mm}
+\tablestyle{4.0pt}{1.07}
+\begin{tabular}{lcccc}
+compiled cues & Persp & Pano & Pano SF & Med (m) \\
+\shline
+Geom + 3D Normal & 13.2 & 24.1 & 28.6 & 4.61 \\
++ 5 Sector Apertures & 24.8 & 45.1 & 58.0 & 3.60 \\
++ Frustum Zone Field & 35.4 & 60.3 & 63.4 & 2.37 \\
+\baseline{+ All Cues (PlanMap)} & \baseline{\textbf{38.6}} & \baseline{\textbf{66.5}} & \baseline{\textbf{67.6}} & \baseline{\textbf{2.02}} \\
+\end{tabular}
+\vspace{-2.4mm}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig/fig5_analysis.pdf}
+\vspace{-2.8mm}
+\caption{\textbf{Scaling, trajectory convergence, and runtime.} \textbf{(a)} Open source VLM scaling across all 1,002 Structured3D \texttt{persp80} queries. \textbf{(b)} Horizon convergence on Gibson \texttt{gibson\_t} for rigid submaps, unscaled PNG $\mathrm{Sim}(2)$, and elastic PlanMap. \textbf{(c)} Single query accuracy versus end to end latency on one A100 GPU with hybrid KV and SSM prefix caching.}
+\label{fig:analysis}
+\vspace{-3.8mm}
+\end{figure*}
+
+\subsection{Scale Covariant \texorpdfstring{$\mathrm{Sim}(2)$}{Sim(2)} Alignment}
+\label{subsec:ab_scale}
+
+Table~\ref{tab:ab_scale} evaluates $\mathrm{Sim}(2)$ alignment ($\beta_s{=}0$) when floorplans are stretched by $73.4\times$. Standard metric $L_1$ collapses to $0.0\%$ across every dataset. Naive symmetric log ratio averaging also fails under indoor clutter: when one third of rays hit foreground furniture at $0.4\,d_i$, least squares estimation biases $\hat{s}$ upward by $1.52\times$, turning clean wall hits into false pass through penalties, whereas our weighted $q$th quantile~\cite{koenker1978} (Eq.~\eqref{eq:quantile}) recovers the exact wall scale ($1.000\times$). Normalizing residuals by $\hat{s}^* r_{\mathrm{ref}}$ rather than a fixed map constant further eliminates $\hat{s}^* \to 0$ alcove collapse, raising unscaled PALMS+ recall from $1.3\%$ to $21.5\%$ ($45.6\%$ Top 6) and rescuing uncalibrated \texttt{DAv2}~\cite{dav2} from $0.0\%$ to $24.1\%$.
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{Scale covariant $\mathrm{Sim}(2)$ alignment} on $73.4\times$ unscaled PNG floorplans and uncalibrated \texttt{DAv2} campus depth.}
+\label{tab:ab_scale}
+\vspace{-1.4mm}
+\tablestyle{3.6pt}{1.07}
+\begin{tabular}{lcccc}
+scale estimation mode & Pano & Gibson & PALMS+ & DAv2 \\
+\shline
+Metric $L_1$ on PNG & 0.0 & 0.0 & 0.0 & 0.0 \\
+$\mathrm{Sim}(2)$ Quantile (Ours) & \textbf{67.6} & 89.2 & 21.5 & \textbf{24.1} \\
+\baseline{Calibrated Metric $SE(2)$} & \baseline{66.5} & \baseline{\textbf{100.0}} & \baseline{\textbf{36.7}} & \baseline{0.0} \\
+\end{tabular}
+\vspace{-2.4mm}
+\end{table}
+
+\subsection{VLM Backbone and Prefix Cached Runtime}
+\label{subsec:ab_vlm}
+
+Table~\ref{tab:ab_vlm} and Figure~\ref{fig:analysis}a, c evaluate three open source Qwen backbones~\cite{qwen25vl,qwen3} and measure single query latency on one A100 GPU. Without changing prompts or weights, even compact \texttt{Qwen2.5} \texttt{3B} ($0.23\text{\,s}$) more than doubles geometry only recall from $13.2\%$ to $29.2\%$, already surpassing supervised F3Loc ($25.8\%$). Scaling to \texttt{7B} ($34.9\%$) and hybrid \texttt{Qwen3.8} \texttt{27B} ($38.6\%$, $65.8\%$ Top 6) improves accuracy monotonically. Broadcasting Attention KV and Gated DeltaNet SSM states~\cite{gated_deltanet} from a single visual prefill accelerates 23 predicate evaluation by $12.0\times$ to $20.3\times$ ($9.09\text{\,s} \to 0.76\text{\,s}$ on \texttt{27B}). Combined with \texttt{DepthPro} ($0.24\text{\,s}$) and GPU DESDF and normals ($7\text{\,ms}$), end to end single frame localization takes $0.48\text{\,s}$ (\texttt{3B}), $0.53\text{\,s}$ (\texttt{7B}), or $1.00\text{\,s}$ (\texttt{27B}), while nonkeyframe tracking runs at $4.0\text{\,Hz}$.
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{VLM scaling and prefix cached latency} across all 1,002 Structured3D \texttt{persp80} queries on one A100 GPU.}
+\label{tab:ab_vlm}
+\vspace{-1.4mm}
+\tablestyle{2.4pt}{1.07}
+\begin{tabular}{lccccc}
+VLM backbone & VLM & Speedup & Total & 1m30$^\circ$ & Top 6 \\
+\shline
+No VLM (Geom+3DN) & 0.00\,s & -- & 0.25\,s & 13.2 & 34.0 \\
+Qwen2.5 VL 3B & 0.23\,s & \textbf{20.3$\times$} & \textbf{0.48\,s} & 29.2 & 61.3 \\
+Qwen2.5 VL 7B & 0.28\,s & 15.4$\times$ & 0.53\,s & 34.9 & 63.2 \\
+27B (naive 23$\times$) & 9.09\,s & 1.0$\times$ & 9.34\,s & 38.6 & 65.8 \\
+\baseline{Qwen3.8 27B (cached)} & \baseline{0.76\,s} & \baseline{12.0$\times$} & \baseline{1.00\,s} & \baseline{\textbf{38.6}} & \baseline{\textbf{65.8}} \\
+\end{tabular}
+\vspace{-3.2mm}
+\end{table}
+
+\subsection{Surface Physics and Elastic Optimization}
+\label{subsec:ab_slam}
+
+Finally, Table~\ref{tab:ab_phys_slam} verifies our physical surface model on UCSC PALMS+ and our elastic trajectory solver on Gibson. On PALMS+, replacing symmetric $L_1$ ($16.5\%$ overall, $5.6\%$ on glass walled \texttt{PS}) with asymmetric scoring and $0.15\text{\,ms}$ analytical 3D normals jumps recall to $34.2\%$ ($50.0\%$ on \texttt{PS}), and adding five sector VLM glass opacity lifts \texttt{PS} to $61.1\%$ ($36.7\%$ overall), surpassing noisy 2D segmentation masks~\cite{clipseg} ($50.0\%$) at zero extra cost. On \texttt{gibson\_t} (Figure~\ref{fig:analysis}b), continuous elastic refinement (Eq.~\eqref{eq:elastic}) improves recall over rigid submap gathering at every horizon and halves trajectory RMSE under $2.5\%$ VIO drift ($0.34\text{\,m} \to 0.16\text{\,m}$).
+
+\begin{table}[!htb]
+\centering
+\caption{\textbf{Surface physics on PALMS+} (top, R@1.0m) and \textbf{elastic submap refinement on Gibson} (bottom, SR@1.0m and drift RMSE).}
+\label{tab:ab_phys_slam}
+\vspace{-1.4mm}
+\tablestyle{3.0pt}{1.07}
+\begin{tabular}{lcccc}
+variant & Full & Partial & \texttt{PS} Bldg & -- \\
+\shline
+Symmetric $L_1$ & 16.5 & 11.4 & 5.6 & -- \\
+Asymmetric + 3D Normal & 34.2 & 24.1 & 50.0 & -- \\
+\baseline{+ 5 Sector Glass (PlanMap)} & \baseline{\textbf{36.7}} & \baseline{\textbf{27.9}} & \baseline{\textbf{61.1}} & \baseline{--} \\
+\shline
+\texttt{gibson\_t} solver & $T{=}15$ & $T{=}50$ & $T{=}100$ & Drift \\
+\shlineThin
+Rigid Submap Gather & 38.4 & 71.8 & 91.9 & 0.34\,m \\
+\baseline{Elastic $\mathrm{Sim}(2)$ (PlanMap)} & \baseline{\textbf{61.2}} & \baseline{\textbf{88.5}} & \baseline{\textbf{100.0}} & \baseline{\textbf{0.16\,m}} \\
+\end{tabular}
+\vspace{-3.4mm}
+\end{table}
+
+%%%%%%%%% 6. DISCUSSION AND CONCLUSION
+\section{Discussion and Conclusion}
+\label{sec:conclusion}
+
+\paragraph{Limitations.}
+While PlanMap's top 6 candidates contain the true pose on $65.8\%$ of single $80^\circ$ views ($0.55\text{\,m}$ median error) and $87.5\%$ of panoramas, single view top 1 accuracy ($38.6\%$) remains limited when an apartment has two identical bedrooms, when CAD polygons are left unlabeled (\texttt{undefined}), or when a close up camera faces a blank corner. Active camera panning or two step motion quickly resolves these ambiguities.
+
+\paragraph{Conclusion.}
+We presented \textbf{PlanMap}, a training free framework that compiles 2D floorplans for open world visual localization. By pairing analytical 3D surface normals and weighted quantile scale alignment with map compiled VLM queries and continuous elastic optimization, a single zero shot pipeline generalizes across apartments, homes, glass campus buildings, and shopping streets.
+
+\clearpage
+%%%%%%%%% LLM USAGE STATEMENT & REFERENCES
+\section*{LLM Usage Statement}
+We report all uses of LLMs and VLMs in this work. Open source VLMs (\texttt{Qwen2.5} \texttt{3B}, \texttt{Qwen2.5} \texttt{7B}, and \texttt{Qwen3.8} \texttt{27B}) serve as prefix cached visual and scene text sensors inside PlanMap (Sections~\ref{sec:method} to~\ref{sec:ablations}). GitHub Copilot assisted with code refactoring, plotting scripts, and \LaTeX{} editing; all experimental metrics were verified directly from saved evaluation outputs.
+
+{
+    \small
+    \bibliographystyle{ieeenat_fullname}
+    \bibliography{main}
+}
+
+\end{document}

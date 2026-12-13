@@ -1,0 +1,122 @@
+{
+  "benchmark": "LaMAR_LIN_Commercial_District",
+  "vlm_model": "Qwen/Qwen3.8-27B",
+  "win_len": 40,
+  "elapsed_s": 1321.4,
+  "overall": {
+    "geom_only": {
+      "n": 69,
+      "SR_1.0m": 8.7,
+      "SR_2.0m": 17.39,
+      "SR_3.0m": 21.74,
+      "SR_5.0m": 23.19,
+      "SR_5m30deg": 23.19,
+      "med_err_m": 34.09
+    },
+    "planmap_v1_rigid_apt": {
+      "n": 69,
+      "SR_1.0m": 5.8,
+      "SR_2.0m": 13.04,
+      "SR_3.0m": 14.49,
+      "SR_5.0m": 18.84,
+      "SR_5m30deg": 18.84,
+      "med_err_m": 43.79
+    },
+    "planmap_v2_metric": {
+      "n": 69,
+      "SR_1.0m": 10.14,
+      "SR_2.0m": 15.94,
+      "SR_3.0m": 15.94,
+      "SR_5.0m": 21.74,
+      "SR_5m30deg": 20.29,
+      "med_err_m": 38.25
+    },
+    "planmap_v2_scalefree_png": {
+      "n": 69,
+      "SR_1.0m": 0.0,
+      "SR_2.0m": 2.9,
+      "SR_3.0m": 4.35,
+      "SR_5.0m": 7.25,
+      "SR_5m30deg": 5.8,
+      "med_err_m": 82.17
+    }
+  },
+  "by_device": {
+    "query_val_phone": {
+      "geom_only": {
+        "n": 41,
+        "SR_1.0m": 7.32,
+        "SR_2.0m": 14.63,
+        "SR_3.0m": 19.51,
+        "SR_5.0m": 19.51,
+        "SR_5m30deg": 19.51,
+        "med_err_m": 29.79
+      },
+      "planmap_v1_rigid_apt": {
+        "n": 41,
+        "SR_1.0m": 2.44,
+        "SR_2.0m": 9.76,
+        "SR_3.0m": 12.2,
+        "SR_5.0m": 17.07,
+        "SR_5m30deg": 17.07,
+        "med_err_m": 34.32
+      },
+      "planmap_v2_metric": {
+        "n": 41,
+        "SR_1.0m": 7.32,
+        "SR_2.0m": 9.76,
+        "SR_3.0m": 9.76,
+        "SR_5.0m": 17.07,
+        "SR_5m30deg": 17.07,
+        "med_err_m": 30.59
+      },
+      "planmap_v2_scalefree_png": {
+        "n": 41,
+        "SR_1.0m": 0.0,
+        "SR_2.0m": 4.88,
+        "SR_3.0m": 4.88,
+        "SR_5.0m": 9.76,
+        "SR_5m30deg": 9.76,
+        "med_err_m": 95.03
+      }
+    },
+    "query_val_hololens": {
+      "geom_only": {
+        "n": 28,
+        "SR_1.0m": 10.71,
+        "SR_2.0m": 21.43,
+        "SR_3.0m": 25.0,
+        "SR_5.0m": 28.57,
+        "SR_5m30deg": 28.57,
+        "med_err_m": 41.53
+      },
+      "planmap_v1_rigid_apt": {
+        "n": 28,
+        "SR_1.0m": 10.71,
+        "SR_2.0m": 17.86,
+        "SR_3.0m": 17.86,
+        "SR_5.0m": 21.43,
+        "SR_5m30deg": 21.43,
+        "med_err_m": 58.72
+      },
+      "planmap_v2_metric": {
+        "n": 28,
+        "SR_1.0m": 14.29,
+        "SR_2.0m": 25.0,
+        "SR_3.0m": 25.0,
+        "SR_5.0m": 28.57,
+        "SR_5m30deg": 25.0,
+        "med_err_m": 61.52
+      },
+      "planmap_v2_scalefree_png": {
+        "n": 28,
+        "SR_1.0m": 0.0,
+        "SR_2.0m": 0.0,
+        "SR_3.0m": 3.57,
+        "SR_5.0m": 3.57,
+        "SR_5m30deg": 0.0,
+        "med_err_m": 68.38
+      }
+    }
+  }
+}

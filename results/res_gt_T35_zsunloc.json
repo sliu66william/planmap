@@ -1,0 +1,32 @@
+{
+  "split": "gibson_t",
+  "traj_len": 35,
+  "alpha_vlm": 0.0,
+  "n_ambiguous_trajs": 0,
+  "vlm_calls": 0,
+  "elapsed_s": 434.7,
+  "geom_filter": {
+    "N": 111,
+    "SR_0.2m": 20.72,
+    "SR_0.5m": 48.65,
+    "SR_1.0m": 56.76,
+    "RMSE_succ": 0.233,
+    "RMSE_all": 2.07
+  },
+  "plan2view_ours": {
+    "N": 111,
+    "SR_0.2m": 13.51,
+    "SR_0.5m": 33.33,
+    "SR_1.0m": 42.34,
+    "RMSE_succ": 0.272,
+    "RMSE_all": 2.698
+  },
+  "oracle_top4": {
+    "N": 111,
+    "SR_0.2m": 25.23,
+    "SR_0.5m": 52.25,
+    "SR_1.0m": 67.57,
+    "RMSE_succ": 0.257,
+    "RMSE_all": 1.175
+  }
+}

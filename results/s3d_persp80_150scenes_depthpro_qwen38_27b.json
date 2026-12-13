@@ -1,0 +1,53 @@
+{
+  "benchmark": "Structured3D_persp80_full",
+  "backbone": "depth_pro",
+  "n_scenes": 150,
+  "vlm_model": "Qwen/Qwen3.8-27B",
+  "vlm_calls": 1002,
+  "elapsed_s": 1109.3,
+  "1_unified_geom_only": {
+    "n": 1002,
+    "SR_0.1m": 1.0,
+    "SR_0.5m": 11.08,
+    "SR_1.0m": 16.67,
+    "SR_1m30deg": 15.47,
+    "SR_2.0m": 25.45,
+    "med_err_m": 4.35
+  },
+  "2_plus_9ray_door_win": {
+    "n": 1002,
+    "SR_0.1m": 2.59,
+    "SR_0.5m": 24.55,
+    "SR_1.0m": 34.03,
+    "SR_1m30deg": 32.93,
+    "SR_2.0m": 41.42,
+    "med_err_m": 2.96
+  },
+  "3_plus_vlm_room_dw": {
+    "n": 1002,
+    "SR_0.1m": 2.3,
+    "SR_0.5m": 25.65,
+    "SR_1.0m": 41.52,
+    "SR_1m30deg": 38.92,
+    "SR_2.0m": 50.8,
+    "med_err_m": 1.81
+  },
+  "4_planmap_full_ours": {
+    "n": 1002,
+    "SR_0.1m": 2.69,
+    "SR_0.5m": 31.74,
+    "SR_1.0m": 46.61,
+    "SR_1m30deg": 44.81,
+    "SR_2.0m": 55.59,
+    "med_err_m": 1.28
+  },
+  "oracle_top6": {
+    "n": 1002,
+    "SR_0.1m": 3.99,
+    "SR_0.5m": 53.49,
+    "SR_1.0m": 76.45,
+    "SR_1m30deg": 74.65,
+    "SR_2.0m": 85.33,
+    "med_err_m": 0.47
+  }
+}

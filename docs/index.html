@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlanMap: Compiling 2D Floorplans for Open World Localization</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- Sticky Editorial Header -->
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-link" href="#top" aria-label="PlanMap Research Home">
+        <span class="brand-wordmark">PlanMap</span>
+        <span class="brand-divider"></span>
+        <span class="brand-label">Research · Spatial Vision</span>
+      </a>
+
+      <nav class="header-nav" aria-label="Section navigation">
+        <a href="#abstract">Abstract</a>
+        <a href="#method">Method</a>
+        <a href="#interactive-studio">Interactive Studio</a>
+        <a href="#visualizations">Visualizations</a>
+        <a href="#benchmarks">Benchmarks</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="btn-pill" href="https://github.com/sliu66william/planmap" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn-pill primary" href="assets/paper.pdf" target="_blank" rel="noopener">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Paper PDF ↗
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="article-hero">
+      <div class="container-wide">
+        <div class="hero-meta-row">
+          <span class="category-pill">Research</span>
+          <span>Open World 2D Floorplan Localization</span>
+        </div>
+
+        <h1 class="hero-title">
+          Compiling 2D Floorplans for Open World Visual Localization
+        </h1>
+
+        <div class="hero-authors">
+          <span>Sheng Liu</span>
+          <span class="author-sep">·</span>
+          <span>Morteza Ziyadi</span>
+        </div>
+
+        <div class="hero-links">
+          <a class="btn-paper-hero" href="assets/paper.pdf" target="_blank" rel="noopener">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>Read the Paper (PDF)</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+          <a class="btn-pill btn-hero-secondary" href="#interactive-studio">Interactive 2D Studio ↓</a>
+          <a class="btn-pill btn-hero-secondary" href="https://github.com/sliu66william/planmap" target="_blank" rel="noopener">GitHub Repository</a>
+          <a class="btn-pill btn-hero-secondary" href="#citation">BibTeX</a>
+        </div>
+
+        <figure class="editorial-figure">
+          <img src="assets/fig1_teaser.jpg" alt="PlanMap localization on ETH Zurich LaMAR LIN shopping street comparing residential prompts, pure geometry, and PlanMap" data-lightbox />
+          <figcaption class="figure-caption">
+            <strong>Open world localization on a 2D street floorplan (LaMAR LIN, Zurich).</strong>
+            <strong>(a)</strong> A handheld phone walks down an old town shopping alley past the <em>Veltliner Keller</em> sign; our offline compiler indexes 2D street topology and 271 storefront signs.
+            <strong>(b)</strong> Hardcoded residential prompts (<em>bedroom, kitchen</em>) misfire outside homes and pull the trajectory into the wrong block (42.8 m error).
+            <strong>(c)</strong> Pure depth ray geometry drifts into a parallel alley of similar width (28.9 m error).
+            <strong>(d)</strong> PlanMap combines scale covariant ray physics with compiled street zones and signage to recover the trajectory (0.81 m error).
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Abstract & Key Highlights -->
+    <section id="abstract" class="section-block">
+      <div class="container-wide">
+        <div class="eyebrow">Abstract</div>
+        <h2 class="section-heading">Geometry measures structure; the compiled map asks the right semantic questions.</h2>
+
+        <div class="abstract-card">
+          <p class="abstract-text">
+            A 2D floorplan is the most compact map of a built space, yet localizing a camera against one remains fragile outside benchmark apartments. Supervised ray networks overfit to their training layouts and fail in new buildings. Existing zero shot matchers avoid task training, but they still assume calibrated metric maps, opaque walls, residential room templates, and discrete grid filters. We observe that floorplan localization does not need a Vision Language Model (VLM) to measure geometry; instead, the map itself specifies which semantic cues are needed to break geometric ties. We present <strong>PlanMap</strong> around this idea. Before localization, an offline compiler translates any 2D plan, whether a labeled CAD blueprint, a bare wall grid, or a street directory, into visibility fields, doorway barriers, and a compact set of binary visual questions. At query time, analytical 3D surface normals and closed form weighted quantile scale alignment match depth rays to either metric plans in <i>SE</i>(2) or unscaled PNG maps in Sim(2), while a single cached VLM prefill answers all compiled questions from first token logits. On video streams, continuous elastic submap optimization replaces recursive grid diffusion.
+          </p>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="metric-card">
+            <div class="metric-aspect">Gibson Trajectories</div>
+            <div class="metric-value">100%</div>
+            <div class="metric-delta">0.5 m Recall · 0.14 m RMSE</div>
+            <div class="metric-label">Reaches 100% recall within 0.5 m across all 9 Gibson test homes, maintaining 100% under VIO drift and 89.2% on unscaled PNG maps.</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-aspect">Zurich Shopping Streets</div>
+            <div class="metric-value">44.4%</div>
+            <div class="metric-delta">85.2% @ 5 m · 1.30 m Med</div>
+            <div class="metric-label">On LaMAR LIN's 274 m × 166 m retail district, compiled storefront signs and street zones outperform residential prompts sixfold at 1 m.</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-aspect">100 m Glass Campuses</div>
+            <div class="metric-value">36.7%</div>
+            <div class="metric-delta">Zero Manual Glass Masks</div>
+            <div class="metric-label">Surpasses unmasked PALMS+ (30.4%) across four university buildings (61.1% on glass walled PS) and rescues relative depth on PNG maps.</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-aspect">Unscaled PNG Maps</div>
+            <div class="metric-value">67.6%</div>
+            <div class="metric-delta">0.35 m Median Error</div>
+            <div class="metric-label">Matches calibrated metric panoramas (66.5%) without knowing map scale, while single view PlanMap (38.6%) beats supervised F3Loc (25.8%).</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Method Section -->
+    <section id="method" class="section-block">
+      <div class="container-wide">
+        <div class="eyebrow">Method</div>
+        <h2 class="section-heading">Separating scale covariant ray physics from single prefill visual semantics</h2>
+        <p class="section-intro">
+          Standard VLMs cannot regress submeter poses from a blueprint image, while pure depth rays stall at glass walls and twin rooms. PlanMap keeps continuous ray geometry analytical and compiles the 2D map offline into a compact set of ViT aligned visual queries.
+        </p>
+
+        <figure class="editorial-figure">
+          <img src="assets/fig2_pipeline.jpg" alt="PlanMap five stage overview diagram" data-lightbox />
+          <figcaption class="figure-caption">
+            <strong>PlanMap overview.</strong>
+            <strong>(a)</strong> Given a natural RGB view (or video stream) and a metric or unscaled 2D floorplan,
+            <strong>(b)</strong> PlanMap computes analytical 3D surface normals to downweight horizontal clutter and estimates pose scale <i>ŝ</i><sup>*</sup> via a closed form weighted quantile.
+            <strong>(c)</strong> Offline, the floorplan compiler builds open portal wall barriers, frustum visibility cones, and map specific visual queries <i>Q</i>(<i>M</i>).
+            <strong>(d)</strong> Online, one cached VLM prefill scores five horizontal image fifths and all compiled queries via Yes/No logits with zero generated tokens, yielding
+            <strong>(e)</strong> poses and trajectories in <i>SE</i>(2) or Sim(2).
+          </figcaption>
+        </figure>
+
+        <div class="modules-grid">
+          <div class="stage-card">
+            <div>
+              <div class="stage-num">Ray Geometry</div>
+              <h3 class="stage-title">3D Surface Normals</h3>
+              <p class="stage-desc">Unprojects monocular depth in 0.15 ms to separate vertical walls from horizontal floors, beds, and tables without auxiliary segmentation networks.</p>
+            </div>
+            <span class="stage-badge">0.15 ms on GPU</span>
+          </div>
+
+          <div class="stage-card">
+            <div>
+              <div class="stage-num">Scale Invariance</div>
+              <h3 class="stage-title">Quantile Sim(2) Alignment</h3>
+              <p class="stage-desc">Recovers pose log scale in closed form without upward clutter bias or corner collapse, aligning metric plans and unscaled PNGs alike.</p>
+            </div>
+            <span class="stage-badge">Metric &amp; Unscaled PNG</span>
+          </div>
+
+          <div class="stage-card">
+            <div>
+              <div class="stage-num">Map Compilation</div>
+              <h3 class="stage-title">Single Prefill VLM Sensing</h3>
+              <p class="stage-desc">Translates CAD labels, enclosure topology, or storefront directories into five sector and zone queries answered via cached Yes/No logits.</p>
+            </div>
+            <span class="stage-badge">0.48 to 1.00 s End to End</span>
+          </div>
+
+          <div class="stage-card">
+            <div>
+              <div class="stage-num">Sequential Streams</div>
+              <h3 class="stage-title">Elastic Trajectory Solver</h3>
+              <p class="stage-desc">Replaces discrete grid diffusion with direct Sim(2) keyframe gathering, open portal wall barriers, and continuous Huber refinement.</p>
+            </div>
+            <span class="stage-badge">Drift Resilient SLAM</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive 2D Floorplan Localization Studio -->
+    <section id="interactive-studio" class="section-block">
+      <div class="container-wide">
+        <div class="eyebrow">Interactive 2D Studio</div>
+        <h2 class="section-heading">Inspect real floorplan posteriors and SLAM trajectories live</h2>
+        <p class="section-intro">
+          Switch across Structured3D apartments, a 100 step Gibson(t) trajectory, a 100 meter UCSC glass campus building, and Zurich's 274 m × 166 m LaMAR LIN commercial shopping street. Toggle each compiled cue live.
+        </p>
+
+        <div class="studio-shell">
+          <div id="scene-selector-bar" class="scene-selector-bar" role="tablist" aria-label="Floorplan Scenes"></div>
+
+          <div class="scene-context-banner">
+            <div>
+              <strong id="scene-dataset-label">Loading scene...</strong> ·
+              <span id="scene-challenge-text"></span>
+            </div>
+            <span class="category-pill" id="scene-vlm-badge" style="flex-shrink:0;">Zero Shot</span>
+          </div>
+
+          <div class="viewer-toolbar">
+            <div id="stage-selector-group" class="toolbar-group"></div>
+            <div class="toolbar-group">
+              <button id="toggle-heat" class="tool-chip soft-active" type="button">◉ Posterior Heatmap</button>
+              <button id="toggle-apertures" class="tool-chip" type="button">▤ Raw 3D Apertures</button>
+              <button id="toggle-gt" class="tool-chip soft-active" type="button">★ Ground Truth</button>
+              <button id="toggle-darkbg" class="tool-chip" type="button">◐ Dark Studio</button>
+              <button id="btn-reset-view" class="tool-chip" type="button">⟲ Reset</button>
+            </div>
+          </div>
+
+          <div class="studio-grid">
+            <!-- Left: Query Image + Live Sensor Telemetry -->
+            <div class="query-panel">
+              <div class="query-photo-wrap">
+                <img id="query-photo-img" src="" alt="Query camera view" />
+                <span id="query-photo-tag" class="query-photo-tag">Query RGB</span>
+              </div>
+              <div class="sensor-box">
+                <div id="sensor-readout-title" class="sensor-title">Zero Shot Sensor Readout</div>
+                <div id="sensor-readout-body"></div>
+              </div>
+            </div>
+
+            <!-- Right: Interactive 2D Floorplan Canvas -->
+            <div>
+              <div id="fp-canvas-panel" class="canvas-panel">
+                <canvas id="fp-canvas"></canvas>
+                <div class="canvas-overlay-top">
+                  <span id="canvas-method-pill" class="method-pill">PlanMap</span>
+                  <span id="canvas-err-pill" class="err-pill good">Err: 0.14 m</span>
+                </div>
+                <div class="canvas-overlay-bottom">
+                  <span id="canvas-stat-chip" class="canvas-stat-chip">Drag to pan · Scroll to zoom</span>
+                </div>
+              </div>
+              <div id="traj-scrubber" class="traj-scrubber">
+                <button id="traj-play-btn" class="tool-chip active" type="button">▶ Replay</button>
+                <input id="traj-step-slider" type="range" min="0" max="99" value="99" />
+                <span id="traj-step-label" style="font-family:var(--font-mono);font-size:12.5px;min-width:100px;text-align:right;">Step 100 / 100</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="viewer-legend">
+            <div class="legend-items">
+              <span><i class="legend-dot" style="background:#059669;"></i>Ground Truth</span>
+              <span><i class="legend-dot" style="background:#1D4ED8;"></i>PlanMap Accurate Pose</span>
+              <span><i class="legend-dot" style="background:#DC2626;"></i>Baseline Failure Mode</span>
+              <span><i class="legend-dot" style="background:#D97706;"></i>Door</span>
+              <span><i class="legend-dot" style="background:#0284C7;"></i>Window</span>
+            </div>
+            <span>Drag canvas to pan · Scroll to zoom · Click stage buttons to ablate live</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Qualitative & Quantitative Figures -->
+    <section id="visualizations" class="section-block">
+      <div class="container-wide">
+        <div class="eyebrow">Visualizations</div>
+        <h2 class="section-heading">Qualitative rescues across apartments, homes, and campuses</h2>
+        <p class="section-intro">
+          Every visualization below comes directly from our saved evaluation runs. Click any figure to inspect it at full resolution.
+        </p>
+
+        <div class="viz-stack">
+          <figure class="editorial-figure">
+            <img src="assets/fig3_s3d_gallery.jpg" alt="Structured3D 3 row qualitative localization gallery" data-lightbox />
+            <figcaption class="figure-caption">
+              <strong>Single view Structured3D localization (<code>persp80</code>).</strong>
+              From left to right: natural RGB input, analytical 3D surface verticality relief, geometry only posterior, and PlanMap posterior. Compiled zone visibility and five sector door and window cues break twin room and corridor symmetries (7.9 to 11.4 m error reduced to 0.14 to 0.28 m).
+            </figcaption>
+          </figure>
+
+          <figure class="editorial-figure">
+            <img src="assets/fig4_gibson_palms.jpg" alt="Gibson Stokes trajectory and UCSC PALMS+ 100 meter glass campus buildings" data-lightbox />
+            <figcaption class="figure-caption">
+              <strong>Sequential home trajectories and 100 meter glass campus buildings.</strong>
+              <strong>(a)</strong> On Gibson <code>Stokes</code>, elastic submap optimization eliminates corridor drift (0.14 m vs. 8.2 m without surface physics).
+              <strong>(b, c)</strong> On UCSC PALMS+ <code>BE</code> and <code>PS</code>, analytical 3D normals and five sector glass opacity prevent 42 to 51 m curtain wall pass through failures without manual glass masks.
+            </figcaption>
+          </figure>
+
+          <figure class="editorial-figure">
+            <img src="assets/fig5_analysis.jpg" alt="VLM scaling curve, Gibson Sim(2) horizon convergence, and prefix cached query latency" data-lightbox />
+            <figcaption class="figure-caption">
+              <strong>Scaling, horizon convergence, and runtime analysis.</strong>
+              <strong>(a)</strong> Open source VLM scaling on Structured3D <code>persp80</code> (n = 1,002) from 13.2% (no VLM) to 29.2% (<code>3B</code>), 34.9% (<code>7B</code>), and 38.6% (<code>27B</code>).
+              <strong>(b)</strong> Trajectory horizon convergence on Gibson <code>gibson_t</code> for rigid submaps, unscaled PNG Sim(2), and elastic PlanMap (100.0% at 0.5 m).
+              <strong>(c)</strong> Accuracy versus end to end query latency on one A100 GPU with hybrid KV and SSM prefix caching (0.48 to 1.00 s).
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Benchmark Tables -->
+    <section id="benchmarks" class="section-block">
+      <div class="container-wide">
+        <div class="eyebrow">Quantitative Results</div>
+        <h2 class="section-heading">Zero shot accuracy across four public benchmarks</h2>
+        <p class="section-intro">
+          A single zero shot codebase evaluated across apartments, homes, 100 meter campus buildings, and a commercial shopping district in both metric SE(2) and unscaled Sim(2).
+        </p>
+
+        <div class="bench-tabs" role="tablist">
+          <button class="bench-tab active" data-bench="s3d" type="button">Structured3D (Metric &amp; PNG)</button>
+          <button class="bench-tab" data-bench="gibson-t" type="button">Gibson(t) Sim(2) &amp; Drift SLAM</button>
+          <button class="bench-tab" data-bench="palms" type="button">UCSC PALMS+ &amp; DAv2 Rescue</button>
+          <button class="bench-tab" data-bench="lamar" type="button">LaMAR LIN Commercial Streets</button>
+          <button class="bench-tab" data-bench="ablations" type="button">Ablations &amp; Speed</button>
+        </div>
+
+        <!-- Structured3D Panel -->
+        <div id="bench-s3d" class="bench-panel active">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>Setting</th>
+                <th>R@0.5 m</th>
+                <th>R@1.0 m</th>
+                <th>R@1 m 30°</th>
+                <th>Med Err (m)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="group-row"><td colspan="6">Single Frame Perspective · persp80 (150 Official Test Scenes, n = 1,002)</td></tr>
+              <tr class="muted-row"><td>DisCo-FLoc / Ye et al. / SemRayLoc (In domain trained)</td><td>Supervised (3,000 scenes)</td><td>·</td><td>·</td><td>73.6 / 71.4 / 57.5</td><td>·</td></tr>
+              <tr><td>F3Loc (CVPR'24)</td><td>Supervised (3,000 scenes)</td><td>·</td><td>·</td><td>25.8</td><td>·</td></tr>
+              <tr><td>UnLoc (ICLR'26)</td><td>Supervised (50 ep ray head)</td><td>·</td><td>·</td><td>37.6</td><td>·</td></tr>
+              <tr><td>Geom + 0.15 ms 3D Surface Normals</td><td>Zero Shot · Metric SE(2)</td><td>8.9</td><td>14.4</td><td>13.2</td><td>4.61</td></tr>
+              <tr><td>PlanMap · Unscaled Sim(2) on 73.4× PNG Map</td><td>Zero Shot · Unknown Scale</td><td>19.5</td><td>32.7</td><td>30.1</td><td>2.64</td></tr>
+              <tr><td>PlanMap (DepthPro + Qwen2.5 VL 7B)</td><td>Zero Shot · Metric SE(2)</td><td>24.4</td><td>37.8</td><td>34.9</td><td>2.49</td></tr>
+              <tr class="ours-row"><td>PlanMap (Ours · DepthPro + Qwen3.8 27B)</td><td>Zero Shot · Metric SE(2)</td><td><strong>25.0</strong></td><td><strong>41.3</strong></td><td><strong>38.6</strong></td><td><strong>2.02</strong></td></tr>
+              <tr class="muted-row"><td>Oracle Top 6 Candidates (Qwen3.8 27B)</td><td>Zero Shot</td><td>44.9</td><td>67.4</td><td>65.8</td><td>0.55</td></tr>
+
+              <tr class="group-row"><td colspan="6">360° Panorama · pano360 (100 Official Test Scenes, n = 672)</td></tr>
+              <tr><td>Geom + 0.15 ms 3D Surface Normals</td><td>Zero Shot · Metric SE(2)</td><td>23.7</td><td>30.5</td><td>24.1</td><td>3.06</td></tr>
+              <tr class="ours-row"><td>PlanMap · Unscaled Sim(2) on 73.4× PNG Map</td><td>Zero Shot · Unknown Scale</td><td><strong>60.3</strong></td><td><strong>69.2</strong></td><td><strong>67.6</strong></td><td><strong>0.35</strong></td></tr>
+              <tr class="ours-row"><td>PlanMap (Ours · Metric SE(2), Qwen3.8 27B)</td><td>Zero Shot · Metric SE(2)</td><td>57.4</td><td>67.7</td><td>66.5</td><td>0.40</td></tr>
+              <tr class="muted-row"><td>Oracle Top 6 Candidates (Qwen3.8 27B)</td><td>Zero Shot</td><td>75.2</td><td>87.5</td><td>87.5</td><td>0.30</td></tr>
+            </tbody>
+          </table>
+          <div class="table-note">Evaluated across all 150 official test perspective scenes and 100 panorama scenes with open world room compilation, keeping unlabeled areas valid via negative elimination.</div>
+        </div>
+
+        <!-- Gibson(t) Panel -->
+        <div id="bench-gibson-t" class="bench-panel">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>Setting</th>
+                <th>T = 100 @ 1.0m</th>
+                <th>T = 100 @ 0.5m</th>
+                <th>T = 50 (N = 78)</th>
+                <th>T = 15 (N = 268)</th>
+                <th>RMSE @ T=100</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>PF-Net</td><td>Supervised SE(2)</td><td>72.2</td><td>·</td><td>·</td><td>·</td><td>0.410 m</td></tr>
+              <tr><td>F3Loc (CVPR'24)</td><td>Supervised SE(2)</td><td>97.2</td><td>·</td><td>·</td><td>·</td><td>0.260 m</td></tr>
+              <tr><td>UnLoc (ICLR'26)</td><td>Supervised SE(2)</td><td>97.3</td><td>·</td><td>·</td><td><strong>81.3</strong></td><td>0.280 m</td></tr>
+              <tr><td>Z-FLoc</td><td>Zero Shot SE(2)</td><td>99.5</td><td>·</td><td><strong>91.0</strong></td><td>66.7</td><td>0.160 m</td></tr>
+              <tr><td>Rigid Submap Gather (No Elasticity)</td><td>Zero Shot SE(2)</td><td>91.9</td><td>86.5</td><td>71.8</td><td>38.4</td><td>0.281 m</td></tr>
+              <tr><td>PlanMap · Unscaled Sim(2) (73.4× PNG + 0.37× VO)</td><td>Unknown Scale</td><td>89.2</td><td>83.8</td><td>83.3</td><td>·</td><td>0.179 m</td></tr>
+              <tr><td>PlanMap · Realistic VIO Drift (2.5% + 0.25°/m)</td><td>Drifting Odometry</td><td><strong>100.0</strong></td><td><strong>100.0</strong></td><td>·</td><td>·</td><td>0.158 m</td></tr>
+              <tr class="ours-row"><td>PlanMap Elastic SE(2) (Ours)</td><td>Zero Shot SE(2)</td><td><strong>100.0</strong></td><td><strong>100.0</strong></td><td>88.5</td><td>61.2</td><td><strong>0.141 m</strong></td></tr>
+            </tbody>
+          </table>
+          <div class="table-note">Evaluated across all 9 official Gibson test scenes without Markov grid filtering. On static <code>gibson_f</code>, zero shot PlanMap also surpasses supervised F3Loc (41.6% vs. 38.0% 1 view; 46.3% 4 view; 74.0% Oracle Top 6).</div>
+        </div>
+
+        <!-- UCSC PALMS+ Panel -->
+        <div id="bench-palms" class="bench-panel">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>Map Scale / Glass Masks</th>
+                <th>Full R@0.5 m</th>
+                <th>Full R@1.0 m</th>
+                <th>Full R@1 m 30°</th>
+                <th>Oracle Top 6</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>F3Loc (trained on Gibson)</td><td>Metric / None</td><td>·</td><td>0.0</td><td>·</td><td>·</td></tr>
+              <tr><td>PALMS (IPIN'24)</td><td>Metric / None</td><td>·</td><td>7.6</td><td>·</td><td>·</td></tr>
+              <tr><td>PALMS+ (WACV'26)</td><td>Metric / None</td><td>·</td><td>30.4</td><td>·</td><td>·</td></tr>
+              <tr class="muted-row"><td>PALMS+ (Manual Human Masks)</td><td>Metric / Manual</td><td>·</td><td>38.0</td><td>·</td><td>·</td></tr>
+              <tr><td>DAv2 Metric Baseline</td><td>Metric / None</td><td>0.0</td><td>0.0</td><td>0.0</td><td>6.3</td></tr>
+              <tr><td>PlanMap · Unscaled DAv2 Rescue (73.4× PNG)</td><td>Unscaled PNG / Zero</td><td>19.0</td><td>24.1</td><td>24.1</td><td>38.0</td></tr>
+              <tr><td>PlanMap · Unscaled DepthPro (73.4× PNG)</td><td>Unscaled PNG / Zero</td><td>16.5</td><td>21.5</td><td>21.5</td><td>45.6</td></tr>
+              <tr class="ours-row"><td>PlanMap (Ours · 3D Normals + 5 Sector Glass)</td><td>Metric / Zero Masks</td><td><strong>25.3</strong></td><td><strong>36.7</strong></td><td><strong>35.4</strong></td><td><strong>54.4</strong></td></tr>
+            </tbody>
+          </table>
+          <div class="table-note">Evaluated on all 79 real smartphone scans across 4 UCSC 100 meter campus buildings (glass walled <code>PS</code> reaches <strong>61.1% R@1.0 m, 0.71 m median error</strong>; <code>BE</code>: 47.4%, <code>SVC</code>: 44.4%).</div>
+        </div>
+
+        <!-- LaMAR-LIN Commercial Shopping District Panel -->
+        <div id="bench-lamar" class="bench-panel">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th>Method (Zurich Commercial District, 274 m × 166 m)</th>
+                <th>Prompts / Directory</th>
+                <th>iPhone R@1 m</th>
+                <th>iPhone R@2 m</th>
+                <th>iPhone R@5 m</th>
+                <th>iPhone Med Err</th>
+                <th>All Devices @ 1m / 5m</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Rigid 8 Apartment Prompts (Bedroom/Kitchen/Bath)</td><td>Closed World / Metric</td><td>7.4</td><td>22.2</td><td>44.4</td><td>6.24 m</td><td>16.7 / 54.8</td></tr>
+              <tr><td>PlanMap · Unscaled Sim(2) (73.4× PNG + 0.37× VO)</td><td>Signage + Zones / PNG</td><td>7.4</td><td>33.3</td><td>55.6</td><td>3.06 m</td><td>7.1 / 54.8</td></tr>
+              <tr><td>Geom + 3D Surface Normals (O = 72)</td><td>No VLM / Metric</td><td>33.3</td><td>48.2</td><td>74.1</td><td>2.11 m</td><td>31.0 / 69.1</td></tr>
+              <tr><td>PlanMap · Dynamic Commercial Zones Only</td><td>Multi Label Zones / Metric</td><td>40.7</td><td>51.9</td><td>70.4</td><td>1.99 m</td><td>40.5 / 71.4</td></tr>
+              <tr class="ours-row"><td>PlanMap · Zones + 271 Storefront Signage POIs (Ours)</td><td>Open World OCR + Zones</td><td><strong>44.4</strong></td><td><strong>59.3</strong></td><td><strong>85.2</strong></td><td><strong>1.30 m</strong></td><td><strong>42.9 / 83.3</strong></td></tr>
+            </tbody>
+          </table>
+          <div class="table-note">Evaluated on ETH Zurich LaMAR LIN validation walks (handheld iPhone and HoloLens, T = 75, n = 42) localized strictly against a 2D map and 271 storefront signage POIs compiled automatically from offline mapping sessions. On short T = 40 walks (n = 69), storefront signage boosts overall R@1m fivefold (<strong>4.4% → 21.7%</strong>) and lifts R@5m by +37.7 pts (17.4% → 55.1%).</div>
+        </div>
+
+        <!-- Ablations & VLM Scaling Panel -->
+        <div id="bench-ablations" class="bench-panel">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th>Ablation Study</th>
+                <th>Setting</th>
+                <th>Latency / Speedup</th>
+                <th>Metric 1</th>
+                <th>Metric 2</th>
+                <th>Key Finding</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="group-row"><td colspan="6">(a) Compiled Cue Decomposition · Structured3D (persp80 n = 1,002 / pano360 SF n = 672)</td></tr>
+              <tr><td>Geom + 3D Surface Normals</td><td>0.15 ms analytical normals</td><td>0.25 s</td><td>13.2% (Persp)</td><td>28.6% (Pano SF)</td><td>Scale invariant clutter rejection</td></tr>
+              <tr><td>+ 5 Sector VLM Apertures (ψ)</td><td>Undefaced horizontal fifths</td><td>1.00 s</td><td>24.8% (Persp)</td><td>58.0% (Pano SF)</td><td>+29.4 pts on unscaled panoramas</td></tr>
+              <tr><td>+ Compiled Frustum Zones</td><td>Open vocab + negative elim.</td><td>1.00 s</td><td>35.4% (Persp)</td><td>63.4% (Pano SF)</td><td>Eliminates absent room categories</td></tr>
+              <tr class="ours-row"><td>PlanMap (All Compiled Cues)</td><td>Zero Shot · Full</td><td>1.00 s</td><td><strong>38.6%</strong> (Persp)</td><td><strong>67.6%</strong> (Pano SF)</td><td>Beats UnLoc (37.6%) &amp; F3Loc (25.8%)</td></tr>
+
+              <tr class="group-row"><td colspan="6">(b) 23 Predicate Single Prefill KV and SSM Latency · 1×A100 GPU</td></tr>
+              <tr><td>Qwen2.5 VL 3B</td><td>KV cached 23 predicates</td><td><strong>228 ms (20.3×)</strong></td><td>29.2% (1m30°)</td><td><strong>0.48 s total</strong></td><td>Beats supervised F3Loc (25.8%)</td></tr>
+              <tr><td>Qwen2.5 VL 7B</td><td>KV cached 23 predicates</td><td><strong>277 ms (15.4×)</strong></td><td>34.9% (1m30°)</td><td><strong>0.53 s total</strong></td><td>Subsecond end to end query</td></tr>
+              <tr class="ours-row"><td>Qwen3.8 27B (Default)</td><td>Hybrid KV + DeltaNet SSM</td><td><strong>756 ms (12.0×)</strong></td><td><strong>38.6% (1m30°)</strong></td><td><strong>1.00 s total</strong></td><td>vs. 9.09 s naive 23× passes</td></tr>
+            </tbody>
+          </table>
+          <div class="table-note">Base non VLM runtime on 1×A100: DepthPro + 0.15 ms 3D surface normals = 241.9 ms, GPU DESDF scoring = 6.8 ms (4.0 Hz nonkeyframe SLAM tracking).</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BibTeX Citation -->
+    <section id="citation" class="section-block">
+      <div class="container-wide">
+        <div class="eyebrow">Citation</div>
+        <h2 class="section-heading">BibTeX</h2>
+        <div class="bibtex-card">
+          <button id="copy-bib" class="copy-btn" type="button">Copy BibTeX</button>
+<pre id="bibtex-pre" style="margin:0;">@article{liu2026planmap,
+  title     = {PlanMap: Compiling 2D Floorplans for Open World Localization},
+  author    = {Liu, Sheng and Ziyadi, Morteza},
+  journal   = {arXiv preprint},
+  year      = {2026}
+}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container-wide footer-inner">
+      <div>PlanMap · Sheng Liu &amp; Morteza Ziyadi · Zero-Shot Floorplan Localization &amp; Mapping</div>
+      <div style="display:flex; gap:20px;">
+        <a href="assets/paper.pdf" target="_blank" rel="noopener">Paper PDF</a>
+        <a href="#interactive-studio">Interactive Studio</a>
+        <a href="#benchmarks">Benchmarks</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Full-Resolution Figure Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-label="Zoomed figure preview">
+    <img id="lightbox-img" src="" alt="Expanded figure" />
+  </div>
+
+  <script src="assets/scenes_2d.js"></script>
+  <script src="viewer_floorplan.js"></script>
+  <script>
+    // Benchmark tabs
+    document.querySelectorAll(".bench-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".bench-tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".bench-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        const panel = document.getElementById("bench-" + btn.dataset.bench);
+        if (panel) panel.classList.add("active");
+      });
+    });
+
+    // Click-to-zoom figure lightbox
+    const lb = document.getElementById("lightbox");
+    const lbImg = document.getElementById("lightbox-img");
+    document.querySelectorAll("[data-lightbox]").forEach((img) => {
+      img.addEventListener("click", () => {
+        lbImg.src = img.src;
+        lb.classList.add("open");
+      });
+    });
+    lb.addEventListener("click", () => lb.classList.remove("open"));
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") lb.classList.remove("open");
+    });
+
+    // Copy BibTeX
+    document.getElementById("copy-bib").addEventListener("click", () => {
+      const txt = document.getElementById("bibtex-pre").textContent;
+      navigator.clipboard.writeText(txt).then(() => {
+        const b = document.getElementById("copy-bib");
+        b.textContent = "Copied ✓";
+        setTimeout(() => (b.textContent = "Copy BibTeX"), 1800);
+      });
+    });
+  </script>
+</body>
+</html>

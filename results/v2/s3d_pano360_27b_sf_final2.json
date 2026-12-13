@@ -1,0 +1,55 @@
+{
+  "benchmark": "Structured3D_pano360_v2",
+  "backbone": "depth_pro",
+  "scale_free": true,
+  "map_scale_factor": 73.4,
+  "n_scenes": 100,
+  "vlm_model": "Qwen/Qwen3.8-27B",
+  "vlm_calls": 3360,
+  "elapsed_s": 621.9,
+  "1_geom_norm_only": {
+    "n": 672,
+    "SR_0.1m": 4.32,
+    "SR_0.5m": 21.73,
+    "SR_1.0m": 28.12,
+    "SR_1m30deg": 21.88,
+    "SR_2.0m": 35.86,
+    "med_err_m": 3.33
+  },
+  "2_plus_vlm_callout_surf": {
+    "n": 672,
+    "SR_0.1m": 6.99,
+    "SR_0.5m": 42.26,
+    "SR_1.0m": 50.6,
+    "SR_1m30deg": 48.21,
+    "SR_2.0m": 54.76,
+    "med_err_m": 0.85
+  },
+  "3_plus_compiled_zone_sec": {
+    "n": 672,
+    "SR_0.1m": 7.14,
+    "SR_0.5m": 53.57,
+    "SR_1.0m": 64.29,
+    "SR_1m30deg": 61.01,
+    "SR_2.0m": 69.79,
+    "med_err_m": 0.46
+  },
+  "4_planmap_full_ours": {
+    "n": 672,
+    "SR_0.1m": 7.29,
+    "SR_0.5m": 55.51,
+    "SR_1.0m": 66.82,
+    "SR_1m30deg": 64.58,
+    "SR_2.0m": 72.02,
+    "med_err_m": 0.43
+  },
+  "oracle_top6": {
+    "n": 672,
+    "SR_0.1m": 8.48,
+    "SR_0.5m": 69.49,
+    "SR_1.0m": 84.23,
+    "SR_1m30deg": 83.93,
+    "SR_2.0m": 89.58,
+    "med_err_m": 0.34
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "split": "gibson_t_v2",
+  "traj_len": 100,
+  "backbone": "depth_pro",
+  "vlm_model": "Qwen/Qwen2.5-VL-7B-Instruct",
+  "scale_free": false,
+  "map_scale_factor": 1.0,
+  "vo_drift_trans": 0.0,
+  "vo_drift_deg_per_m": 0.0,
+  "elapsed_s": 1018.1,
+  "causal_submap_raw": {
+    "N": 37,
+    "SR_0.2m": 35.14,
+    "SR_0.5m": 89.19,
+    "SR_1.0m": 91.89,
+    "RMSE_succ": 0.169,
+    "RMSE_all": 0.332
+  },
+  "causal_elastic_planmap": {
+    "N": 37,
+    "SR_0.2m": 72.97,
+    "SR_0.5m": 97.3,
+    "SR_1.0m": 100.0,
+    "RMSE_succ": 0.141,
+    "RMSE_all": 0.141
+  }
+}

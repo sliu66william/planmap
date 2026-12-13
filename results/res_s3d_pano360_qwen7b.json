@@ -1,0 +1,42 @@
+{
+  "benchmark": "Structured3D_pano360_full",
+  "n_scenes": 20,
+  "vlm_model": "Qwen/Qwen2.5-VL-7B-Instruct",
+  "vlm_calls": 670,
+  "elapsed_s": 1367.2,
+  "1_dav2_wall_only": {
+    "n": 134,
+    "SR_0.1m": 8.21,
+    "SR_0.5m": 38.81,
+    "SR_1.0m": 42.54,
+    "SR_1m30deg": 34.33
+  },
+  "2_plus_zs_sem_unc": {
+    "n": 134,
+    "SR_0.1m": 7.46,
+    "SR_0.5m": 39.55,
+    "SR_1.0m": 43.28,
+    "SR_1m30deg": 35.82
+  },
+  "3_plus_vlm_room": {
+    "n": 134,
+    "SR_0.1m": 8.21,
+    "SR_0.5m": 46.27,
+    "SR_1.0m": 53.73,
+    "SR_1m30deg": 40.3
+  },
+  "4_planmap_full_ours": {
+    "n": 134,
+    "SR_0.1m": 12.69,
+    "SR_0.5m": 63.43,
+    "SR_1.0m": 73.13,
+    "SR_1m30deg": 70.9
+  },
+  "oracle_top6": {
+    "n": 134,
+    "SR_0.1m": 14.18,
+    "SR_0.5m": 75.37,
+    "SR_1.0m": 83.58,
+    "SR_1m30deg": 83.58
+  }
+}

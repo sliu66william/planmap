@@ -1,0 +1,180 @@
+{
+  "benchmark": "LaMAR_LIN_Commercial_District_v3_Signage",
+  "vlm_model": "Qwen/Qwen3.8-27B",
+  "win_len": 40,
+  "n_compiled_signage_pois": 271,
+  "elapsed_s": 497.2,
+  "overall": {
+    "geom_only": {
+      "n": 69,
+      "SR_0.5m": 0.0,
+      "SR_1.0m": 4.35,
+      "SR_1m30deg": 4.35,
+      "SR_2.0m": 14.49,
+      "SR_3.0m": 15.94,
+      "SR_5.0m": 17.39,
+      "SR_5m30deg": 15.94,
+      "med_err_m": 45.9
+    },
+    "planmap_v1_rigid_apt": {
+      "n": 69,
+      "SR_0.5m": 2.9,
+      "SR_1.0m": 2.9,
+      "SR_1m30deg": 2.9,
+      "SR_2.0m": 13.04,
+      "SR_3.0m": 15.94,
+      "SR_5.0m": 23.19,
+      "SR_5m30deg": 21.74,
+      "med_err_m": 44.43
+    },
+    "planmap_v2_zones": {
+      "n": 69,
+      "SR_0.5m": 1.45,
+      "SR_1.0m": 8.7,
+      "SR_1m30deg": 8.7,
+      "SR_2.0m": 17.39,
+      "SR_3.0m": 20.29,
+      "SR_5.0m": 23.19,
+      "SR_5m30deg": 21.74,
+      "med_err_m": 40.13
+    },
+    "planmap_v2_metric": {
+      "n": 69,
+      "SR_0.5m": 7.25,
+      "SR_1.0m": 21.74,
+      "SR_1m30deg": 21.74,
+      "SR_2.0m": 40.58,
+      "SR_3.0m": 47.83,
+      "SR_5.0m": 55.07,
+      "SR_5m30deg": 52.17,
+      "med_err_m": 3.58
+    },
+    "planmap_v2_scalefree_png": {
+      "n": 69,
+      "SR_0.5m": 0.0,
+      "SR_1.0m": 4.35,
+      "SR_1m30deg": 4.35,
+      "SR_2.0m": 5.8,
+      "SR_3.0m": 21.74,
+      "SR_5.0m": 27.54,
+      "SR_5m30deg": 27.54,
+      "med_err_m": 41.78
+    }
+  },
+  "by_device": {
+    "query_val_phone": {
+      "geom_only": {
+        "n": 41,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 4.88,
+        "SR_1m30deg": 4.88,
+        "SR_2.0m": 14.63,
+        "SR_3.0m": 17.07,
+        "SR_5.0m": 17.07,
+        "SR_5m30deg": 14.63,
+        "med_err_m": 45.5
+      },
+      "planmap_v1_rigid_apt": {
+        "n": 41,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 9.76,
+        "SR_3.0m": 14.63,
+        "SR_5.0m": 21.95,
+        "SR_5m30deg": 19.51,
+        "med_err_m": 44.48
+      },
+      "planmap_v2_zones": {
+        "n": 41,
+        "SR_0.5m": 2.44,
+        "SR_1.0m": 9.76,
+        "SR_1m30deg": 9.76,
+        "SR_2.0m": 17.07,
+        "SR_3.0m": 21.95,
+        "SR_5.0m": 24.39,
+        "SR_5m30deg": 21.95,
+        "med_err_m": 34.23
+      },
+      "planmap_v2_metric": {
+        "n": 41,
+        "SR_0.5m": 7.32,
+        "SR_1.0m": 24.39,
+        "SR_1m30deg": 24.39,
+        "SR_2.0m": 36.59,
+        "SR_3.0m": 48.78,
+        "SR_5.0m": 51.22,
+        "SR_5m30deg": 48.78,
+        "med_err_m": 3.84
+      },
+      "planmap_v2_scalefree_png": {
+        "n": 41,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 4.88,
+        "SR_1m30deg": 4.88,
+        "SR_2.0m": 7.32,
+        "SR_3.0m": 24.39,
+        "SR_5.0m": 26.83,
+        "SR_5m30deg": 26.83,
+        "med_err_m": 39.47
+      }
+    },
+    "query_val_hololens": {
+      "geom_only": {
+        "n": 28,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 3.57,
+        "SR_1m30deg": 3.57,
+        "SR_2.0m": 14.29,
+        "SR_3.0m": 14.29,
+        "SR_5.0m": 17.86,
+        "SR_5m30deg": 17.86,
+        "med_err_m": 49.41
+      },
+      "planmap_v1_rigid_apt": {
+        "n": 28,
+        "SR_0.5m": 7.14,
+        "SR_1.0m": 7.14,
+        "SR_1m30deg": 7.14,
+        "SR_2.0m": 17.86,
+        "SR_3.0m": 17.86,
+        "SR_5.0m": 25.0,
+        "SR_5m30deg": 25.0,
+        "med_err_m": 41.59
+      },
+      "planmap_v2_zones": {
+        "n": 28,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 7.14,
+        "SR_1m30deg": 7.14,
+        "SR_2.0m": 17.86,
+        "SR_3.0m": 17.86,
+        "SR_5.0m": 21.43,
+        "SR_5m30deg": 21.43,
+        "med_err_m": 42.28
+      },
+      "planmap_v2_metric": {
+        "n": 28,
+        "SR_0.5m": 7.14,
+        "SR_1.0m": 17.86,
+        "SR_1m30deg": 17.86,
+        "SR_2.0m": 46.43,
+        "SR_3.0m": 46.43,
+        "SR_5.0m": 60.71,
+        "SR_5m30deg": 57.14,
+        "med_err_m": 3.43
+      },
+      "planmap_v2_scalefree_png": {
+        "n": 28,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 3.57,
+        "SR_1m30deg": 3.57,
+        "SR_2.0m": 3.57,
+        "SR_3.0m": 17.86,
+        "SR_5.0m": 28.57,
+        "SR_5m30deg": 28.57,
+        "med_err_m": 67.77
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "benchmark": "Structured3D_80deg_full",
+  "n_scenes": 20,
+  "vlm_model": "none",
+  "vlm_calls": 0,
+  "elapsed_s": 115.9,
+  "1_dav2_wall_only": {
+    "n": 591,
+    "SR_0.1m": 0.34,
+    "SR_0.5m": 2.88,
+    "SR_1.0m": 9.98,
+    "SR_1m30deg": 8.29
+  },
+  "2_plus_zs_sem_unc": {
+    "n": 591,
+    "SR_0.1m": 0.34,
+    "SR_0.5m": 3.72,
+    "SR_1.0m": 10.83,
+    "SR_1m30deg": 8.46
+  },
+  "3_plus_vlm_room": {
+    "n": 591,
+    "SR_0.1m": 0.34,
+    "SR_0.5m": 3.72,
+    "SR_1.0m": 10.83,
+    "SR_1m30deg": 8.46
+  },
+  "4_planmap_full_ours": {
+    "n": 591,
+    "SR_0.1m": 0.34,
+    "SR_0.5m": 3.72,
+    "SR_1.0m": 10.83,
+    "SR_1m30deg": 8.46
+  },
+  "oracle_top6": {
+    "n": 591,
+    "SR_0.1m": 0.51,
+    "SR_0.5m": 15.4,
+    "SR_1.0m": 36.38,
+    "SR_1m30deg": 31.3
+  }
+}

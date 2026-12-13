@@ -1,0 +1,310 @@
+{
+  "seq": "query_val_phone:ios_2022-06-22_17.37.03_000",
+  "err_geom_m": 28.91,
+  "err_v1_m": 42.8,
+  "err_v2_m": 0.81,
+  "window_signs": [
+    [
+      "mr",
+      "wannerlott"
+    ],
+    [
+      "ml",
+      "Zutrell"
+    ],
+    [
+      "ml",
+      "Via Giacomo Matteotti"
+    ],
+    [
+      "ml",
+      "Vogel"
+    ],
+    [
+      "ml",
+      "Keller"
+    ],
+    [
+      "ml",
+      "Antiquar Keller"
+    ],
+    [
+      "ml",
+      "Antiquar"
+    ]
+  ],
+  "n_map_pois": 271,
+  "sample_map_pois": [
+    {
+      "text": "PASTORINI",
+      "x": 66.55,
+      "y": -18.56,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "COOPAT",
+      "x": 52.91,
+      "y": 20.63,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "Chlod",
+      "x": 49.75,
+      "y": 19.37,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "COURAGE",
+      "x": 54.06,
+      "y": 21.15,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "OSKA",
+      "x": 42.19,
+      "y": 15.8,
+      "n_obs": 5,
+      "weight": 1.45
+    },
+    {
+      "text": "ISABEL MARANT",
+      "x": 50.45,
+      "y": 5.5,
+      "n_obs": 2,
+      "weight": 1.24
+    },
+    {
+      "text": "WEINPLATZ",
+      "x": 46.33,
+      "y": 20.89,
+      "n_obs": 2,
+      "weight": 1.24
+    },
+    {
+      "text": "Chlo\u00e9",
+      "x": 45.47,
+      "y": 19.26,
+      "n_obs": 5,
+      "weight": 1.45
+    },
+    {
+      "text": "MEN STORE",
+      "x": 42.43,
+      "y": 16.75,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "Wagnergasse",
+      "x": 41.85,
+      "y": 17.05,
+      "n_obs": 2,
+      "weight": 1.24
+    },
+    {
+      "text": "Wegengasse",
+      "x": 40.21,
+      "y": 16.89,
+      "n_obs": 2,
+      "weight": 1.24
+    },
+    {
+      "text": "Aubade",
+      "x": 38.06,
+      "y": 20.66,
+      "n_obs": 3,
+      "weight": 1.4
+    },
+    {
+      "text": "Tooch\u00e9",
+      "x": 35.69,
+      "y": 23.49,
+      "n_obs": 2,
+      "weight": 1.24
+    },
+    {
+      "text": "Rotten",
+      "x": 15.3,
+      "y": 93.39,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "Dauner",
+      "x": 15.3,
+      "y": 93.39,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "Schwanngasse",
+      "x": -6.45,
+      "y": 66.1,
+      "n_obs": 3,
+      "weight": 1.4
+    },
+    {
+      "text": "Schwarzwaldgasse",
+      "x": -6.86,
+      "y": 66.23,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "Dallaire",
+      "x": 7.01,
+      "y": 69.47,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "TALBOT RUNHOF",
+      "x": 35.78,
+      "y": 57.55,
+      "n_obs": 5,
+      "weight": 1.45
+    },
+    {
+      "text": "MaxMara",
+      "x": 30.3,
+      "y": 40.41,
+      "n_obs": 7,
+      "weight": 1.45
+    },
+    {
+      "text": "PINKO",
+      "x": 22.35,
+      "y": 38.45,
+      "n_obs": 3,
+      "weight": 1.4
+    },
+    {
+      "text": "Brahl-Sasse",
+      "x": 26.89,
+      "y": 35.43,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "Schlofe",
+      "x": 20.81,
+      "y": 39.55,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "HIGH",
+      "x": 26.7,
+      "y": 35.44,
+      "n_obs": 3,
+      "weight": 1.4
+    },
+    {
+      "text": "Strehl-Gasse",
+      "x": 26.32,
+      "y": 36.95,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "ALEXANDER",
+      "x": 30.41,
+      "y": 30.63,
+      "n_obs": 4,
+      "weight": 1.45
+    },
+    {
+      "text": "modi",
+      "x": 38.11,
+      "y": 20.68,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "Aubade",
+      "x": 42.48,
+      "y": 13.0,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "Waggonweg",
+      "x": 42.19,
+      "y": 15.79,
+      "n_obs": 1,
+      "weight": 1.08
+    },
+    {
+      "text": "NOAB",
+      "x": 42.19,
+      "y": 15.79,
+      "n_obs": 1,
+      "weight": 1.08
+    }
+  ],
+  "zone_defs": [
+    [
+      "retail_storefront",
+      "a COMMERCIAL RETAIL STOREFRONT, BOUTIQUE DISPLAY WINDOW, or SHOPPING STREET FACADE"
+    ],
+    [
+      "cafe_terrace",
+      "a CAFE, BAKERY, RESTAURANT FRONT, or OUTDOOR DINING TERRACE"
+    ],
+    [
+      "covered_arcade",
+      "a COVERED SHOPPING ARCADE, ARCHED COLONNADE, or BUILDING PORTICO PASSAGE"
+    ],
+    [
+      "narrow_alley",
+      "a NARROW PEDESTRIAN SHOPPING ALLEY or TIGHT WALLED PASSAGEWAY between buildings"
+    ],
+    [
+      "open_plaza",
+      "a WIDE OPEN PUBLIC PLAZA, SQUARE, or BROAD COURTYARD"
+    ],
+    [
+      "stairway_entry",
+      "a STAIRWAY, STEPPED PASSAGE, or BUILDING ENTRANCE FOYER"
+    ]
+  ],
+  "vlm_preds": {
+    "zone_retail_storefront": 0.00018,
+    "zone_cafe_terrace": 0.00011,
+    "zone_covered_arcade": 0.20194,
+    "zone_narrow_alley": 0.77737,
+    "zone_open_plaza": 1e-05,
+    "zone_stairway_entry": 0.02597,
+    "door_left": 0.89336,
+    "vista_left": 0.00758,
+    "door_center": 0.97407,
+    "vista_center": 0.85196,
+    "door_right": 0.53173,
+    "vista_right": 5e-05,
+    "apt_bedroom": 1e-05,
+    "apt_living": 0.0,
+    "apt_kitchen": 0.0,
+    "apt_bathroom": 3e-05,
+    "apt_dining": 0.0,
+    "apt_balcony": 0.00071,
+    "apt_study": 1e-05,
+    "apt_corridor": 3e-05
+  },
+  "raw_s5": {
+    "_s5_fl_d": 0.46905,
+    "_s5_fl_g": 0.6514,
+    "_s5_ml_d": 0.73111,
+    "_s5_ml_g": 0.77732,
+    "_s5_c_d": 0.65152,
+    "_s5_c_g": 0.65139,
+    "_s5_mr_d": 0.70587,
+    "_s5_mr_g": 0.50004,
+    "_s5_fr_d": 0.00971,
+    "_s5_fr_g": 0.01099,
+    "_s5_clut": 3e-05
+  }
+}

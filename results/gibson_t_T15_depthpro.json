@@ -1,0 +1,32 @@
+{
+  "split": "gibson_t",
+  "traj_len": 15,
+  "backbone": "depth_pro",
+  "ll_mode": "laplace",
+  "lambd": 25.0,
+  "elapsed_s": 1391.4,
+  "causal_geom": {
+    "N": 268,
+    "SR_0.2m": 13.81,
+    "SR_0.5m": 32.84,
+    "SR_1.0m": 40.67,
+    "RMSE_succ": 0.243,
+    "RMSE_all": 2.552
+  },
+  "causal_planmap": {
+    "N": 268,
+    "SR_0.2m": 12.69,
+    "SR_0.5m": 36.94,
+    "SR_1.0m": 44.78,
+    "RMSE_succ": 0.246,
+    "RMSE_all": 2.378
+  },
+  "smoothed_planmap": {
+    "N": 268,
+    "SR_0.2m": 36.94,
+    "SR_0.5m": 58.21,
+    "SR_1.0m": 66.42,
+    "RMSE_succ": 0.226,
+    "RMSE_all": 1.914
+  }
+}

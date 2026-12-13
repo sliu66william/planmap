@@ -1,0 +1,114 @@
+{
+  "split": "gibson_t_v2",
+  "traj_lens": [
+    100,
+    50,
+    35,
+    20,
+    15
+  ],
+  "backbone": "depth_pro",
+  "vlm_model": "Qwen/Qwen2.5-VL-7B-Instruct",
+  "scale_free": false,
+  "map_scale_factor": 1.0,
+  "vo_drift_trans": 0.0,
+  "vo_drift_deg_per_m": 0.0,
+  "elapsed_s": 1433.8,
+  "horizons": {
+    "100": {
+      "traj_len": 100,
+      "causal_submap_raw": {
+        "N": 37,
+        "SR_0.2m": 40.54,
+        "SR_0.5m": 86.49,
+        "SR_1.0m": 91.89,
+        "RMSE_succ": 0.165,
+        "RMSE_all": 0.281
+      },
+      "causal_elastic_planmap": {
+        "N": 37,
+        "SR_0.2m": 70.27,
+        "SR_0.5m": 100.0,
+        "SR_1.0m": 100.0,
+        "RMSE_succ": 0.141,
+        "RMSE_all": 0.141
+      }
+    },
+    "50": {
+      "traj_len": 50,
+      "causal_submap_raw": {
+        "N": 78,
+        "SR_0.2m": 34.62,
+        "SR_0.5m": 64.1,
+        "SR_1.0m": 71.79,
+        "RMSE_succ": 0.189,
+        "RMSE_all": 1.188
+      },
+      "causal_elastic_planmap": {
+        "N": 78,
+        "SR_0.2m": 58.97,
+        "SR_0.5m": 85.9,
+        "SR_1.0m": 88.46,
+        "RMSE_succ": 0.146,
+        "RMSE_all": 0.753
+      }
+    },
+    "35": {
+      "traj_len": 35,
+      "causal_submap_raw": {
+        "N": 111,
+        "SR_0.2m": 28.83,
+        "SR_0.5m": 54.95,
+        "SR_1.0m": 58.56,
+        "RMSE_succ": 0.19,
+        "RMSE_all": 1.674
+      },
+      "causal_elastic_planmap": {
+        "N": 111,
+        "SR_0.2m": 49.55,
+        "SR_0.5m": 72.07,
+        "SR_1.0m": 75.68,
+        "RMSE_succ": 0.171,
+        "RMSE_all": 1.374
+      }
+    },
+    "20": {
+      "traj_len": 20,
+      "causal_submap_raw": {
+        "N": 200,
+        "SR_0.2m": 15.5,
+        "SR_0.5m": 34.5,
+        "SR_1.0m": 39.0,
+        "RMSE_succ": 0.21,
+        "RMSE_all": 2.396
+      },
+      "causal_elastic_planmap": {
+        "N": 200,
+        "SR_0.2m": 36.5,
+        "SR_0.5m": 57.0,
+        "SR_1.0m": 64.0,
+        "RMSE_succ": 0.216,
+        "RMSE_all": 1.912
+      }
+    },
+    "15": {
+      "traj_len": 15,
+      "causal_submap_raw": {
+        "N": 268,
+        "SR_0.2m": 11.57,
+        "SR_0.5m": 31.34,
+        "SR_1.0m": 38.43,
+        "RMSE_succ": 0.245,
+        "RMSE_all": 2.622
+      },
+      "causal_elastic_planmap": {
+        "N": 268,
+        "SR_0.2m": 32.84,
+        "SR_0.5m": 54.1,
+        "SR_1.0m": 61.19,
+        "RMSE_succ": 0.234,
+        "RMSE_all": 2.139
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "benchmark": "Structured3D_pano360_full",
+  "n_scenes": 30,
+  "vlm_model": "gpt-6-luna",
+  "vlm_calls": 807,
+  "elapsed_s": 1813.0,
+  "1_dav2_wall_only": {
+    "n": 195,
+    "SR_0.1m": 7.18,
+    "SR_0.5m": 37.95,
+    "SR_1.0m": 41.54,
+    "SR_1m30deg": 32.31
+  },
+  "2_plus_zs_sem_unc": {
+    "n": 195,
+    "SR_0.1m": 7.18,
+    "SR_0.5m": 38.46,
+    "SR_1.0m": 42.56,
+    "SR_1m30deg": 34.87
+  },
+  "3_plus_vlm_room": {
+    "n": 195,
+    "SR_0.1m": 9.74,
+    "SR_0.5m": 45.64,
+    "SR_1.0m": 52.82,
+    "SR_1m30deg": 36.92
+  },
+  "4_planmap_full_ours": {
+    "n": 195,
+    "SR_0.1m": 5.13,
+    "SR_0.5m": 51.28,
+    "SR_1.0m": 60.0,
+    "SR_1m30deg": 51.79
+  },
+  "oracle_top6": {
+    "n": 195,
+    "SR_0.1m": 6.67,
+    "SR_0.5m": 66.15,
+    "SR_1.0m": 80.0,
+    "SR_1m30deg": 77.44
+  }
+}

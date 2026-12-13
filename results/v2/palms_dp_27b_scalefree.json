@@ -1,0 +1,243 @@
+{
+  "benchmark": "UCSC_PALMS_Plus_WACV2026_v2",
+  "depth_source": "depth_pro",
+  "vlm_model": "Qwen/Qwen3.8-27B",
+  "scale_free": true,
+  "map_scale_factor": 73.4,
+  "gt_in_free_mask": "79/79",
+  "elapsed_s": 310.5,
+  "tasks": {
+    "single": {
+      "base_l1": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 42.41
+      },
+      "geom_norm_only": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 1.27,
+        "SR_1.0m": 2.53,
+        "SR_1m30deg": 2.53,
+        "SR_2.0m": 2.53,
+        "med_err_m": 36.49
+      },
+      "planmap_ours": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 1.27,
+        "SR_1m30deg": 1.27,
+        "SR_2.0m": 1.27,
+        "med_err_m": 36.65
+      },
+      "oracle_top6": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 2.53,
+        "SR_1.0m": 6.33,
+        "SR_1m30deg": 5.06,
+        "SR_2.0m": 7.59,
+        "med_err_m": 11.77
+      }
+    },
+    "partial": {
+      "base_l1": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 46.17
+      },
+      "geom_norm_only": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 3.8,
+        "SR_1.0m": 3.8,
+        "SR_1m30deg": 3.8,
+        "SR_2.0m": 3.8,
+        "med_err_m": 26.9
+      },
+      "planmap_ours": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 1.27,
+        "SR_1.0m": 2.53,
+        "SR_1m30deg": 1.27,
+        "SR_2.0m": 3.8,
+        "med_err_m": 30.13
+      },
+      "oracle_top6": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 6.33,
+        "SR_1.0m": 7.59,
+        "SR_1m30deg": 7.59,
+        "SR_2.0m": 8.86,
+        "med_err_m": 13.52
+      }
+    },
+    "full": {
+      "base_l1": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 47.5
+      },
+      "geom_norm_only": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 1.27,
+        "SR_1.0m": 1.27,
+        "SR_1m30deg": 1.27,
+        "SR_2.0m": 2.53,
+        "med_err_m": 34.6
+      },
+      "planmap_ours": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 1.27,
+        "SR_1.0m": 1.27,
+        "SR_1m30deg": 1.27,
+        "SR_2.0m": 2.53,
+        "med_err_m": 30.97
+      },
+      "oracle_top6": {
+        "n": 79,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 5.06,
+        "SR_1.0m": 7.59,
+        "SR_1m30deg": 7.59,
+        "SR_2.0m": 7.59,
+        "med_err_m": 13.2
+      }
+    }
+  },
+  "per_building_full": {
+    "BE": {
+      "base_l1": {
+        "n": 19,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 44.64
+      },
+      "geom_norm_only": {
+        "n": 19,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 5.26,
+        "SR_1.0m": 5.26,
+        "SR_1m30deg": 5.26,
+        "SR_2.0m": 5.26,
+        "med_err_m": 39.22
+      },
+      "planmap_ours": {
+        "n": 19,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 38.2
+      }
+    },
+    "E2": {
+      "base_l1": {
+        "n": 24,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 60.35
+      },
+      "geom_norm_only": {
+        "n": 24,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 4.17,
+        "med_err_m": 18.68
+      },
+      "planmap_ours": {
+        "n": 24,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 4.17,
+        "med_err_m": 16.57
+      }
+    },
+    "PS": {
+      "base_l1": {
+        "n": 18,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 44.8
+      },
+      "geom_norm_only": {
+        "n": 18,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 35.13
+      },
+      "planmap_ours": {
+        "n": 18,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 5.56,
+        "SR_1.0m": 5.56,
+        "SR_1m30deg": 5.56,
+        "SR_2.0m": 5.56,
+        "med_err_m": 30.22
+      }
+    },
+    "SVC": {
+      "base_l1": {
+        "n": 18,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 47.7
+      },
+      "geom_norm_only": {
+        "n": 18,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 35.43
+      },
+      "planmap_ours": {
+        "n": 18,
+        "SR_0.1m": 0.0,
+        "SR_0.5m": 0.0,
+        "SR_1.0m": 0.0,
+        "SR_1m30deg": 0.0,
+        "SR_2.0m": 0.0,
+        "med_err_m": 30.51
+      }
+    }
+  }
+}

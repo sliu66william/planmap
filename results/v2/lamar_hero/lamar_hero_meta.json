@@ -1,0 +1,67 @@
+{
+  "seq": "query_val_phone:ios_2022-06-22_17.37.03_000",
+  "err_geom_m": 93.0,
+  "err_v1_m": 146.3,
+  "err_v2_m": 0.9,
+  "zone_defs": [
+    [
+      "retail_storefront",
+      "a COMMERCIAL RETAIL STOREFRONT, BOUTIQUE DISPLAY WINDOW, or SHOPPING STREET FACADE"
+    ],
+    [
+      "cafe_terrace",
+      "a CAFE, BAKERY, RESTAURANT FRONT, or OUTDOOR DINING TERRACE"
+    ],
+    [
+      "covered_arcade",
+      "a COVERED SHOPPING ARCADE, ARCHED COLONNADE, or BUILDING PORTICO PASSAGE"
+    ],
+    [
+      "narrow_alley",
+      "a NARROW PEDESTRIAN SHOPPING ALLEY or TIGHT WALLED PASSAGEWAY between buildings"
+    ],
+    [
+      "open_plaza",
+      "a WIDE OPEN PUBLIC PLAZA, SQUARE, or BROAD COURTYARD"
+    ],
+    [
+      "stairway_entry",
+      "a STAIRWAY, STEPPED PASSAGE, or BUILDING ENTRANCE FOYER"
+    ]
+  ],
+  "vlm_preds": {
+    "zone_retail_storefront": 5e-05,
+    "zone_cafe_terrace": 0.00219,
+    "zone_covered_arcade": 0.04747,
+    "zone_narrow_alley": 0.06765,
+    "zone_open_plaza": 0.00133,
+    "zone_stairway_entry": 0.11927,
+    "door_left": 0.67933,
+    "vista_left": 0.03309,
+    "door_center": 0.34897,
+    "vista_center": 0.97069,
+    "door_right": 0.04754,
+    "vista_right": 0.00055,
+    "apt_bedroom": 2e-05,
+    "apt_living": 0.0,
+    "apt_kitchen": 0.0,
+    "apt_bathroom": 3e-05,
+    "apt_dining": 2e-05,
+    "apt_balcony": 0.00759,
+    "apt_study": 5e-05,
+    "apt_corridor": 0.0601
+  },
+  "raw_s5": {
+    "_s5_fl_d": 0.29426,
+    "_s5_fl_g": 0.3487,
+    "_s5_ml_d": 0.20188,
+    "_s5_ml_g": 0.46889,
+    "_s5_c_d": 0.06012,
+    "_s5_c_g": 0.0954,
+    "_s5_mr_d": 0.0331,
+    "_s5_mr_g": 0.22274,
+    "_s5_fr_d": 0.00091,
+    "_s5_fr_g": 0.02299,
+    "_s5_clut": 0.00461
+  }
+}

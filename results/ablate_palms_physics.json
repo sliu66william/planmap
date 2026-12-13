@@ -1,0 +1,98 @@
+{
+  "partial": {
+    "sym_l1": {
+      "n": 79,
+      "SR_0.1m": 0.0,
+      "SR_0.5m": 6.33,
+      "SR_1.0m": 11.39,
+      "SR_1m30deg": 11.39,
+      "SR_2.0m": 13.92,
+      "med_err_m": 24.37
+    },
+    "asym_no_sem": {
+      "n": 79,
+      "SR_0.1m": 1.27,
+      "SR_0.5m": 17.72,
+      "SR_1.0m": 25.32,
+      "SR_1m30deg": 25.32,
+      "SR_2.0m": 25.32,
+      "med_err_m": 25.82
+    },
+    "asym_coupled": {
+      "n": 79,
+      "SR_0.1m": 1.27,
+      "SR_0.5m": 16.46,
+      "SR_1.0m": 29.11,
+      "SR_1m30deg": 29.11,
+      "SR_2.0m": 29.11,
+      "med_err_m": 16.62
+    },
+    "asym_separated": {
+      "n": 79,
+      "SR_0.1m": 1.27,
+      "SR_0.5m": 17.72,
+      "SR_1.0m": 30.38,
+      "SR_1m30deg": 30.38,
+      "SR_2.0m": 30.38,
+      "med_err_m": 16.72
+    }
+  },
+  "full": {
+    "sym_l1": {
+      "n": 79,
+      "SR_0.1m": 0.0,
+      "SR_0.5m": 10.13,
+      "SR_1.0m": 16.46,
+      "SR_1m30deg": 15.19,
+      "SR_2.0m": 17.72,
+      "med_err_m": 29.65
+    },
+    "asym_no_sem": {
+      "n": 79,
+      "SR_0.1m": 2.53,
+      "SR_0.5m": 17.72,
+      "SR_1.0m": 34.18,
+      "SR_1m30deg": 32.91,
+      "SR_2.0m": 35.44,
+      "med_err_m": 16.72
+    },
+    "asym_coupled": {
+      "n": 79,
+      "SR_0.1m": 0.0,
+      "SR_0.5m": 20.25,
+      "SR_1.0m": 36.71,
+      "SR_1m30deg": 35.44,
+      "SR_2.0m": 37.97,
+      "med_err_m": 14.33
+    },
+    "asym_separated": {
+      "n": 79,
+      "SR_0.1m": 0.0,
+      "SR_0.5m": 20.25,
+      "SR_1.0m": 36.71,
+      "SR_1m30deg": 35.44,
+      "SR_2.0m": 37.97,
+      "med_err_m": 13.97
+    }
+  },
+  "best_glass_vis": {
+    "BE": {
+      "session": "Session_1744229360",
+      "view_idx": 0,
+      "score": 0.2896726161241531,
+      "err_l1": 50.77,
+      "err_nosem": 52.71,
+      "err_ours": 0.47,
+      "rgb_path": "/data/palms_data/pano_samples/pano_samples/BE/Session_1744229360/images/image_0.png"
+    },
+    "PS": {
+      "session": "Session_1744231211",
+      "view_idx": 2,
+      "score": 0.29277634620666504,
+      "err_l1": 42.28,
+      "err_nosem": 0.28,
+      "err_ours": 0.23,
+      "rgb_path": "/data/palms_data/pano_samples/pano_samples/PS/Session_1744231211/images/image_2.png"
+    }
+  }
+}

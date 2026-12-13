@@ -1,0 +1,51 @@
+{
+  "split": "gibson_t_v2",
+  "traj_lens": [
+    100
+  ],
+  "backbone": "depth_pro",
+  "vlm_model": "Qwen/Qwen2.5-VL-7B-Instruct",
+  "scale_free": false,
+  "map_scale_factor": 1.0,
+  "vo_drift_trans": 0.025,
+  "vo_drift_deg_per_m": 0.25,
+  "elapsed_s": 847.6,
+  "horizons": {
+    "100": {
+      "traj_len": 100,
+      "causal_submap_raw": {
+        "N": 37,
+        "SR_0.2m": 48.65,
+        "SR_0.5m": 86.49,
+        "SR_1.0m": 91.89,
+        "RMSE_succ": 0.166,
+        "RMSE_all": 0.341
+      },
+      "causal_elastic_planmap": {
+        "N": 37,
+        "SR_0.2m": 59.46,
+        "SR_0.5m": 100.0,
+        "SR_1.0m": 100.0,
+        "RMSE_succ": 0.158,
+        "RMSE_all": 0.158
+      }
+    }
+  },
+  "traj_len": 100,
+  "causal_submap_raw": {
+    "N": 37,
+    "SR_0.2m": 48.65,
+    "SR_0.5m": 86.49,
+    "SR_1.0m": 91.89,
+    "RMSE_succ": 0.166,
+    "RMSE_all": 0.341
+  },
+  "causal_elastic_planmap": {
+    "N": 37,
+    "SR_0.2m": 59.46,
+    "SR_0.5m": 100.0,
+    "SR_1.0m": 100.0,
+    "RMSE_succ": 0.158,
+    "RMSE_all": 0.158
+  }
+}
