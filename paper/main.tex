@@ -102,48 +102,30 @@ Pretrained VLMs~\cite{llava,qwen2vl,qwen25vl,qwen3} and spatial prompting scheme
 \section{Method}
 \label{sec:method}
 
-Figure~\ref{fig:pipeline} illustrates how PlanMap pairs scale covariant ray geometry with compiled Vision Language sensing. Sections~\ref{subsec:setup} and \ref{subsec:physics} formulate our physical ray likelihood over $SE(2)$ and $\mathrm{Sim}(2)$. Section~\ref{subsec:compiler} introduces the offline floorplan compiler and single prefill VLM sensor, and Section~\ref{subsec:slam} details continuous elastic trajectory optimization.
+Figure~\ref{fig:pipeline} overviews PlanMap. Sections~\ref{subsec:setup} and \ref{subsec:physics} formulate our scale covariant ray model over $SE(2)$ and $\mathrm{Sim}(2)$. Section~\ref{subsec:compiler} introduces offline floorplan compilation and single prefill VLM sensing, and Section~\ref{subsec:slam} describes continuous elastic trajectory optimization.
 
 \subsection{Problem Setup and Where Ray Matching Breaks}
 \label{subsec:setup}
 
-Let $\mathcal{M}$ be a 2D floorplan with walkable free space $\Omega \subset \mathbb{R}^2$. Given a single RGB image $I$ (or a sequence $\{I_t\}_{t=1}^T$ with relative odometry $\{\Delta\mathbf{p}_t\}$), we seek the camera pose $(\mathbf{x}_t, \theta_t) \in \Omega \times \mathbb{S}^1 \subset SE(2)$. Whenever map resolution or sensor depth scale is unknown, we jointly estimate global scale $s \in \mathbb{R}_{>0}$ over $\mathrm{Sim}(2)$. On the map side, ray casting over $\mathcal{M}$ precomputes the Directional ESDF $D(\mathbf{x}, \vartheta) > 0$~\cite{f3loc}, which stores the distance from $\mathbf{x} \in \Omega$ to the nearest boundary along world azimuth $\vartheta \in \mathbb{S}^1$. On the image side, a monocular depth model~\cite{depthpro,dav2} predicts depth $Z(u,v) > 0$ on gravity aligned RGB~\cite{omnidata}, from which we extract $V$ horizontal rays $\{(r_i, \phi_i)\}_{i=1}^V$ with range $r_i > 0$ at camera bearing $\phi_i$.
+Let $\mathcal{M}$ be a 2D floorplan with walkable free space $\Omega \subset \mathbb{R}^2$. Given an RGB image $I$ (or a sequence $\{I_t\}_{t=1}^T$ with relative odometry), we estimate the camera pose $(\mathbf{x}_t, \theta_t) \in \Omega \times \mathbb{S}^1 \subset SE(2)$, together with global scale $s > 0$ over $\mathrm{Sim}(2)$ whenever map resolution or depth scale is unknown. On the map side, ray casting over $\mathcal{M}$ precomputes the Directional ESDF $D(\mathbf{x}, \vartheta) > 0$~\cite{f3loc}, which stores the distance from $\mathbf{x} \in \Omega$ to the nearest wall along world azimuth $\vartheta \in \mathbb{S}^1$. On the image side, a monocular depth network~\cite{depthpro,dav2} predicts depth $Z(u,v) > 0$ on gravity aligned RGB~\cite{omnidata}, yielding $V$ horizontal camera rays $\{(r_i, \phi_i)\}_{i=1}^V$ with range $r_i > 0$ at bearing $\phi_i$.
 
-Standard ray matching scores $(\mathbf{x}, \theta)$ via the symmetric discrepancy $\sum_{i=1}^V |r_i - D(\mathbf{x}, \theta + \phi_i)|$. Three physical phenomena break this objective in the wild. First, indoor furniture and pedestrians shorten rays ($r_i < D(\mathbf{x},\theta+\phi_i)$), whereas windows and open glass storefronts let depth rays pass beyond the mapped wall ($r_i > D(\mathbf{x},\theta+\phi_i)$), heavily penalizing the true pose. Second, under unknown scale $s$, symmetric regression over $\log(D/r_i)$ biases $\hat{s}$ upward whenever clutter shortens a subset of rays, while naive residual normalization lets $s \to 0$ collapse poses into small alcoves. Third, repeated bedrooms, hallways, and street canyons produce identical ray profiles across distinct locations, creating multimodal ties that geometry alone cannot resolve.
+Standard ray matching scores each candidate pose via $\sum_{i=1}^V |r_i - D(\mathbf{x}, \theta + \phi_i)|$. Three physical phenomena break this symmetric objective outside clean apartments. First, furniture and pedestrians shorten rays ($r_i < D$), whereas windows and glass storefronts let depth rays pass beyond the mapped wall ($r_i > D$), heavily penalizing the true pose. Second, under unknown scale $s$, averaging log ratios $\log(D / r_i)$ biases $\hat{s}$ upward whenever clutter shortens a subset of rays, while normalizing residuals by a fixed map length lets $s \to 0$ collapse into narrow alcoves. Third, repeated bedrooms, corridors, and street canyons share identical ray profiles, creating symmetric ties that pure geometry cannot resolve.
 
 \subsection{Scale Covariant Ray Physics}
 \label{subsec:physics}
 
 \paragraph{Scale invariant 3D surface normals.}
-Rather than running a 2D segmentation network~\cite{clipseg} to mask clutter, we unproject depth $Z(u,v)$ through camera intrinsics $\mathbf{K} \in \mathbb{R}^{3\times 3}$ and compute analytical surface normals on GPU in $0.15\text{\,ms}$:
-\begin{equation}
-\mathbf{P}(u,v) = Z(u,v)\,\mathbf{K}^{-1}[u, v, 1]^\top, \quad
-\mathbf{n}(u,v) = \frac{\partial_u \mathbf{P} \times \partial_v \mathbf{P}}{\|\partial_u \mathbf{P} \times \partial_v \mathbf{P}\|_2}.
-\label{eq:normals}
-\end{equation}
-Because $\mathbf{P}(u,v)$ is homogeneous of degree one in $Z$, rescaling $Z \mapsto c Z$ for any $c > 0$ scales both numerator and denominator by $c^2$, leaving $\mathbf{n}(u,v)$ strictly invariant to global depth scale. Vertical walls and doors satisfy $n_y \approx 0$, whereas horizontal floors, beds, and tables satisfy $|n_y| \approx 1$. Pooling column verticality $v_i = \exp(-n_{y,i}^2 / 2\sigma_n^2) \in (0, 1]$ and combining it with sector VLM probabilities $(p_{g,i}, p_{d,i}, p_c) \in [0, 1]^3$ for glass, open doors, and clutter decouples solid wall weight $w_i$ from boundary opacity $o_i$. Writing $\Pi_{[a,b]}(z) = \min(\max(z, a), b)$ for interval projection:
-\begin{align}
-w_i &= \Pi_{[w_{\min},\,1]}\!\big(v_i(1 - \gamma_g p_{g,i} - \gamma_d p_{d,i})(1 - \gamma_c p_c)\big), \nonumber\\
-o_i &= \Pi_{[o_{\min},\,1]}\!\big(1 - \eta_g p_{g,i} - \eta_d p_{d,i}\big).
-\label{eq:weights}
-\end{align}
-Horizontal clutter lowers $w_i$ while keeping $o_i$ near one, so rays crossing solid walls remain penalized. Glass facades and open doors lower $o_i$, allowing depth rays to see past transparent boundaries without rejecting the true pose.
+Rather than running a 2D segmentation network~\cite{clipseg} to mask clutter, we unproject $Z(u,v)$ through camera intrinsics $\mathbf{K}$ into 3D points $\mathbf{P}(u,v) = Z(u,v)\mathbf{K}^{-1}[u,v,1]^\top$ and compute unit surface normals $\mathbf{n}(u,v)$ from local tangent cross products ($0.15\text{\,ms}$ on GPU). Because $\mathbf{P}(u,v)$ scales linearly with $Z$, rescaling depth by any constant $c > 0$ leaves $\mathbf{n}(u,v)$ unchanged. Vertical walls and doors satisfy $n_y \approx 0$, whereas horizontal floors, beds, and tables satisfy $|n_y| \approx 1$. Combining column verticality with VLM sector detections of glass, open doors, and clutter decouples each ray's wall hit weight $w_i \in (0, 1]$ from its wall opacity $o_i \in (0, 1]$. Horizontal clutter lowers $w_i$ while keeping $o_i$ near one so solid walls still block rays; glass facades and open doorways lower $o_i$, allowing depth rays to pass beyond transparent boundaries without penalty.
 
-\paragraph{Closed form weighted quantile scale alignment.}
-In $\mathrm{Sim}(2)$, unoccluded wall rays satisfy $s\,r_i \approx d_i(\mathbf{x},\theta)$, where $d_i(\mathbf{x},\theta) = D(\mathbf{x}, \theta + \phi_i)$. Setting $\mu = \log s$ and $u_i(\mathbf{x},\theta) = \log(d_i(\mathbf{x},\theta) / r_i)$, foreground clutter creates positive outliers in $u_i$ while glass pass through creates negative outliers. Denoting $[z]_+ = \max(z, 0)$, minimizing the asymmetric check loss~\cite{koenker1978} yields an exact closed form initializer at every $(\mathbf{x}, \theta)$ via the weighted $q$th quantile:
-\begin{align}
-\hat{\mu}_0(\mathbf{x},\theta) &= \argmin_{\mu \in \mathbb{R}} \sum_{i=1}^V w_i \Big[\lambda_t [\mu - u_i]_+ + \lambda_s [u_i - \mu]_+\Big] \nonumber\\
-&= \operatorname{wQuantile}_q\!\big(\{u_i\}_{i=1}^V, \{w_i\}_{i=1}^V\big),
+\paragraph{Closed form quantile scale alignment.}
+In $\mathrm{Sim}(2)$, unoccluded wall rays satisfy $s\,r_i \approx d_i(\mathbf{x},\theta)$, where $d_i(\mathbf{x},\theta) = D(\mathbf{x}, \theta + \phi_i)$. Writing $\mu = \log s$ and $u_i(\mathbf{x},\theta) = \log(d_i(\mathbf{x},\theta) / r_i)$, foreground clutter produces positive outliers in $u_i$ while glass pass through produces negative outliers. Minimizing the asymmetric check loss~\cite{koenker1978} with pass through weight $\lambda_t$ and clutter weight $\lambda_s$ gives the pose log scale in closed form at every $(\mathbf{x},\theta)$ as the weighted $q$th quantile:
+\begin{equation}
+\hat{\mu}(\mathbf{x},\theta) = \operatorname{wQuantile}_q\!\big(\{u_i\}_{i=1}^V,\, \{w_i\}_{i=1}^V\big),
 \label{eq:quantile}
-\end{align}
-with quantile level $q = \lambda_s / (\lambda_t + \lambda_s) \in (0, 1)$. Over the trimmed inlier set $\mathcal{I} = \{i : |u_i - \hat{\mu}_0| \le \kappa\}$ and metric prior precision $\beta_s \ge 0$, one quadratic refinement step gives $\hat{s}^* = e^{\hat{\mu}^*}$ in closed form:
-\begin{equation}
-\hat{\mu}^*(\mathbf{x},\theta) = \frac{\sum_{i \in \mathcal{I}} w_i\, u_i(\mathbf{x},\theta)}{\beta_s + \sum_{i \in \mathcal{I}} w_i}.
-\label{eq:scale_refine}
 \end{equation}
-Sending $\beta_s \to \infty$ fixes $\hat{s}^* \equiv 1$ for calibrated $SE(2)$, whereas $\beta_s = 0$ solves unconstrained $\mathrm{Sim}(2)$.
+with quantile level $q = \lambda_s / (\lambda_t + \lambda_s) \in (0, 1)$. Averaging clean inliers within $|u_i - \hat{\mu}| \le \kappa$ refines $\hat{\mu}$ into $\hat{s}^* = \exp(\hat{\mu}^*)$, whereas calibrated $SE(2)$ fixes $\hat{s}^* \equiv 1$.
 
-When $\beta_s = 0$, dividing residuals by a fixed map constant favors $\hat{s}^* \to 0$ inside narrow alcoves where $d_i \to 0$. We prevent alcove collapse with the scale covariant normalizer $\eta(\hat{s}^*) = \hat{s}^* r_{\mathrm{ref}}$ for $\beta_s = 0$ (where $r_{\mathrm{ref}} = \operatorname{quantile}_{0.45}(\{r_i\})$) and architectural clearance $\eta(1) = \ell_{\mathrm{arch}}$ for $\beta_s \to \infty$. Defining normalized wall weights $\tilde{w}_i = w_i / (\frac{1}{V}\sum_{j=1}^V w_j)$ and residuals $\tilde{\delta}_i(\mathbf{x},\theta) = (\hat{s}^* r_i - d_i(\mathbf{x},\theta)) / \eta(\hat{s}^*)$, our asymmetric ray log likelihood is
+On unscaled maps, dividing ray residuals by a fixed map length favors $\hat{s}^* \to 0$ inside small corners where $d_i \to 0$. We prevent corner collapse by scaling the residual normalizer with $\hat{s}^*$, setting $\eta(\hat{s}^*) = \hat{s}^* r_{\mathrm{ref}}$ on unscaled maps (with reference camera range $r_{\mathrm{ref}}$, or fixed clearance $\ell_{\mathrm{arch}}$ in metric $SE(2)$). With unit mean hit weights $\tilde{w}_i$, normalized residuals $\tilde{\delta}_i = (\hat{s}^* r_i - d_i(\mathbf{x},\theta)) / \eta(\hat{s}^*)$, and $[z]_+ = \max(z, 0)$, our asymmetric ray log likelihood is
 \begin{align}
 \mathcal{L}_{\mathrm{ray}}(\mathbf{x},\theta) &= \frac{1}{V} \sum_{i=1}^V \Big[
 \alpha_h \tilde{w}_i \exp\!\Big({-\frac{\tilde{\delta}_i^2}{2\sigma_r^2}}\Big) \nonumber\\
@@ -152,62 +134,39 @@ When $\beta_s = 0$, dividing residuals by a fixed map constant favors $\hat{s}^*
 \Big].
 \label{eq:ray_ll}
 \end{align}
-For $\beta_s = 0$, $\tilde{\delta}_i = (r_i - d_i / \hat{s}^*) / r_{\mathrm{ref}}$ is invariant under arbitrary rescalings $(r_i, D) \mapsto (c_1 r_i, c_2 D)$ for all $c_1, c_2 > 0$.
+Under $\eta(\hat{s}^*) = \hat{s}^* r_{\mathrm{ref}}$, $\tilde{\delta}_i = (r_i - d_i / \hat{s}^*) / r_{\mathrm{ref}}$ is strictly invariant to independent rescalings of sensor depth and map resolution (proofs in Appendix~\ref{sec:app_proofs}).
 
 \subsection{Open World Floorplan Compilation}
 \label{subsec:compiler}
 
 \paragraph{Compiled spatial fields.}
-To operate beyond residential room lists, our compiler $\mathcal{C}(\mathcal{M})$ processes $\mathcal{M}$ once offline and builds four spatial structures (Figure~\ref{fig:pipeline}c). First, removing doorway segments from the wall graph and applying a linear time Euclidean distance transform~\cite{felzenszwalb2012} yields a permanent wall barrier $B(\mathbf{x}) \ge 0$, so open portals retain $B(\mathbf{x}) > 0$ while structural walls satisfy $B(\mathbf{x}) = 0$. Second, let $z(\mathbf{x}) \in \{0, 1, \dots, M\}$ index the semantic zones on $\mathcal{M}$ ($0$ for unlabeled space) and let $z_{\mathrm{ray}}(\mathbf{x}, \vartheta)$ be the zone hit by ray $(\mathbf{x}, \vartheta)$. Over forward frustum bearings $\mathcal{F}$ and five horizontal camera fifths $\{\mathcal{S}_k\}_{k=1}^5$ centered at $\{\psi_k\}_{k=1}^5$, $\mathcal{C}(\mathcal{M})$ precomputes frustum zone visibility $v_m$ and max pooled aperture indicators $A_{5,c} \in \{0, 1\}$ ($c \in \{\mathrm{door}, \mathrm{glass}\}$):
-\begin{align}
-v_m(\mathbf{x},\theta) &= (1 - \rho_f)\,\mathbb{I}[z(\mathbf{x}){=}m] \nonumber\\
-&\quad + \frac{\rho_f}{|\mathcal{F}|}\sum_{\phi \in \mathcal{F}} \mathbb{I}[z_{\mathrm{ray}}(\mathbf{x},\theta{+}\phi){=}m], \nonumber\\
-A_{5,c}(\mathbf{x},\theta{+}\psi_k) &= \max_{\phi \in \mathcal{S}_k} A_c(\mathbf{x},\theta{+}\phi),
-\label{eq:compiled_fields}
-\end{align}
-ensuring that narrow portals are not penalized by adjacent wall jambs. Fourth, when $\mathcal{M}$ contains text POIs or storefront signs $\{(\tau_l, \mathbf{p}_l)\}_{l=1}^L$, $\mathcal{C}(\mathcal{M})$ precomputes unoccluded line of sight masks $V_{\mathrm{los}}(\mathbf{x}, l) \in \{0, 1\}$ and bearing angles $\alpha_l(\mathbf{x}) \in \mathbb{S}^1$ from DESDF rays.
+To generalize beyond fixed apartment room lists, an offline compiler $\mathcal{C}(\mathcal{M})$ inspects $\mathcal{M}$ once before localization and builds four spatial structures (Figure~\ref{fig:pipeline}c). First, removing doorway segments from the wall graph and running a linear time Euclidean distance transform~\cite{felzenszwalb2012} yields a permanent wall barrier $B(\mathbf{x}) \ge 0$, so open portals retain $B(\mathbf{x}) > 0$ while structural walls satisfy $B(\mathbf{x}) = 0$. Second, for semantic zones $m \in \{1,\dots,M\}$ on $\mathcal{M}$ (with $m{=}0$ denoting unlabeled space), ray casting over the forward camera frustum precomputes visible zone fractions $v_m(\mathbf{x},\theta) \in [0, 1]$ by blending the local cell label with forward frustum hits. Third, across five equal horizontal camera fifths ($k = 1,\dots,5$), max pooling binary door and window hits within each sector gives aperture indicators $A_{k,c}(\mathbf{x},\theta) \in \{0, 1\}$ ($c \in \{\mathrm{door}, \mathrm{glass}\}$), preventing narrow portals from being diluted by adjacent wall jambs. Fourth, when $\mathcal{M}$ includes text POIs or storefront signs $\{(\tau_l, \mathbf{p}_l)\}_{l=1}^L$, DESDF rays precompute line of sight visibility $V_l(\mathbf{x}) \in \{0, 1\}$ and bearing angles $\alpha_l(\mathbf{x}) \in \mathbb{S}^1$.
 
-This compiler supports three common map tiers without changing online inference. On labeled CAD plans, $\mathcal{C}(\mathcal{M})$ compiles exact room names into the query set $\mathcal{Q}(\mathcal{M})$. On bare wall rasters (\eg, Gibson), it partitions $\Omega$ by normalized clearance into scale invariant topological zones (\emph{corridor, open hall, compact room}). On unannotated urban maps accompanied by offline mapping photos (\eg, LaMAR LIN), it projects VLM zone profiles and legible storefront text onto ray cast facades to form a 2D street directory.
+This compilation unifies three common map tiers without changing online inference. On labeled CAD blueprints, $\mathcal{C}(\mathcal{M})$ compiles the exact room categories present in $\mathcal{M}$ into the visual query set $\mathcal{Q}(\mathcal{M})$. On unlabeled wall grids (\eg, Gibson), it partitions free space $\Omega$ by normalized clearance into scale invariant topological zones (\emph{corridor, open hall, compact room}). On unannotated urban maps paired with offline mapping photos (\eg, LaMAR LIN), it projects VLM retail zone profiles and legible storefront names onto ray cast building facades to build a 2D street directory.
 
 \paragraph{Single prefill VLM sensing.}
-A $512\text{\,px}$ wide image spans roughly $18$ horizontal ViT patches ($28\times 28\text{\,px}$)~\cite{vit,qwen25vl}, or barely $1.2$ patches per $10^\circ$ ray. Overlaying dense visual markers~\cite{som} obscures doorframes and bleeds across adjacent tokens. Instead, we pass the clean RGB frame once and query five horizontal fifths $\psi_1,\dots,\psi_5$ ($\sim\!3.6$ patches per sector) alongside $\mathcal{Q}(\mathcal{M})$. From one visual prefill, we broadcast Attention KV caches and hybrid Gated DeltaNet recurrent states~\cite{mamba,gated_deltanet,qwen3} across all $|\mathcal{Q}|$ prompt suffixes, extracting each probability $p_q = (1 + \exp(\ell_{q,\mathrm{No}} - \ell_{q,\mathrm{Yes}}))^{-1}$ from first token logits with zero generated tokens.
+A $512\text{\,px}$ wide frame spans roughly $18$ horizontal ViT patches ($28\times 28\text{\,px}$)~\cite{vit,qwen25vl}, or barely $1.2$ patches per $10^\circ$ ray. Drawing dense ray markers onto the image~\cite{som} occludes thin doorframes and bleeds across neighboring visual tokens. Instead, we feed the undefaced RGB image once and query five horizontal fifths ($\sim\!3.6$ patches per sector) alongside all compiled predicates in $\mathcal{Q}(\mathcal{M})$. From a single visual prefill, we broadcast cached Attention KV states and hybrid Gated DeltaNet recurrent states~\cite{mamba,gated_deltanet,qwen3} across all $|\mathcal{Q}(\mathcal{M})|$ prompt suffixes, reading each predicate probability $p_q \in (0, 1)$ directly from first token Yes/No logits with zero generated tokens.
 
-Sector detections score poses via prior calibrated Bernoulli log odds with prior $\pi_c \in (0, 1)$, paired with a coarse three sector term $\mathcal{L}_{\mathrm{sec3}}$ and generative zone mixture:
+Matching these VLM probabilities against the compiled visibility fields yields the semantic log likelihood:
 \begin{align}
-\mathcal{L}_{\mathrm{ap}}(\mathbf{x},\theta) &= \frac{1}{5}\sum_{k=1}^5 \sum_{c} \bigg[
-A_{5,c}(\mathbf{x},\theta{+}\psi_k)\log\frac{p_{c,k}}{\pi_c} \nonumber\\
-&\qquad + \big(1 - A_{5,c}(\mathbf{x},\theta{+}\psi_k)\big)\log\frac{1 - p_{c,k}}{1 - \pi_c}
-\bigg], \label{eq:ap5} \\
-\mathcal{L}_{\mathrm{zone}}(\mathbf{x},\theta) &= \log\!\bigg(\epsilon + v_0(\mathbf{x},\theta) p_0 + \sum_{m=1}^M v_m(\mathbf{x},\theta)\, p_m\bigg),
-\label{eq:zone_ll}
+\mathcal{L}_{\mathrm{sem}}(\mathbf{x},\theta) &=
+\log\!\Big(\sum_{m=0}^M p_m\, v_m(\mathbf{x},\theta)\Big) \nonumber\\
+&\quad + \sum_{k=1}^5 \sum_{c} \ell_{k,c}(\mathbf{x},\theta)
++ \mathcal{L}_{\mathrm{text}}(\mathbf{x},\theta).
+\label{eq:sem_ll}
 \end{align}
-where $v_0(\mathbf{x},\theta) = 1 - \sum_{m=1}^M v_m(\mathbf{x},\theta)$ and $p_0 = \Pi_{[p_{\min}, p_{\max}]}(1 - \gamma_0 \max_m p_m)$ downweights unlabeled space when a known zone is confidently observed. When scene text detections $\{(\hat{\tau}_j, \psi_{k_j})\}$ are read, character trigram similarity $S(\hat{\tau}_j, \tau_l) \in [0, 1]$ scores visible POIs under geodesic angle distance $d_{\mathbb{S}^1}(\alpha, \beta) = |\operatorname{atan2}(\sin(\alpha-\beta), \cos(\alpha-\beta))|$:
-\begin{align}
-\mathcal{L}_{\mathrm{text}}(\mathbf{x},\theta) &= \sum_{j} \max_{1 \le l \le L} S(\hat{\tau}_j, \tau_l)\,V_{\mathrm{los}}(\mathbf{x},l) \nonumber\\
-&\qquad\quad \cdot \exp\!\Big({-\frac{d_{\mathbb{S}^1}(\theta{+}\psi_{k_j},\, \alpha_l(\mathbf{x}))^2}{2\sigma_\psi^2}}\Big).
-\label{eq:text}
-\end{align}
-The combined single frame log posterior is $\mathcal{L}(\mathbf{x},\theta) = \mathcal{L}_{\mathrm{ray}}(\mathbf{x},\theta) + w_{\mathrm{ap}}\mathcal{L}_{\mathrm{ap}}(\mathbf{x},\theta) + w_{\mathrm{sec}}\mathcal{L}_{\mathrm{sec3}}(\mathbf{x},\theta) + w_{\mathrm{zone}}\mathcal{L}_{\mathrm{zone}}(\mathbf{x},\theta) + w_{\mathrm{text}}\mathcal{L}_{\mathrm{text}}(\mathbf{x},\theta)$.
+Here the first term scores frustum zone visibility against observed zone probabilities $p_m$, each $\ell_{k,c}$ is the prior calibrated Bernoulli log odds matching sector detection $p_{k,c}$ to compiled aperture indicator $A_{k,c}(\mathbf{x},\theta)$ (paired with coarse three sector consistency), and $\mathcal{L}_{\mathrm{text}}(\mathbf{x},\theta)$ scores line of sight map POIs ($V_l(\mathbf{x}){=}1$) by character trigram similarity and bearing agreement whenever scene text is read. Adding $\mathcal{L}_{\mathrm{ray}}(\mathbf{x},\theta)$ and $\mathcal{L}_{\mathrm{sem}}(\mathbf{x},\theta)$ forms the single frame score volume $\mathcal{L}(\mathbf{x},\theta)$.
 
 \subsection{Elastic Trajectory Optimization}
 \label{subsec:slam}
 
-On sequential streams with relative odometry $\{\Delta\mathbf{p}_t\}$, recursive grid filters~\cite{thrun2005probabilistic,f3loc} diffuse probability mass across walls at every step. PlanMap avoids Markov grid diffusion. Given $K$ keyframes with precomputed score volumes $(\mathcal{L}_k, \hat{\mu}_k^*)$ and relative offsets $(\Delta\mathbf{x}_{k\leftarrow t}, \Delta\theta_{k\leftarrow t})$, candidate $(\mathbf{x}_t, \theta_t, s) \in \mathrm{Sim}(2)$ induces keyframe poses $\hat{\mathbf{x}}_k = \mathbf{x}_t + s\mathbf{R}(\theta_t)\Delta\mathbf{x}_{k\leftarrow t}$ and $\hat{\theta}_k = \theta_t + \Delta\theta_{k\leftarrow t}$, with $\mathbf{R}(\theta) \in SO(2)$. Defining the permanent wall chord barrier $\mathcal{C}_{\mathrm{wall}}(\hat{\mathbf{x}}_{k-1}, \hat{\mathbf{x}}_k) = \max_{\xi \in [0,1]} [b_{\min} - B((1-\xi)\hat{\mathbf{x}}_{k-1} + \xi\hat{\mathbf{x}}_k)]_+$, we gather keyframe scores over $(\mathbf{x}_t, \theta_t)$ and scales $s \in \mathcal{S}$:
-\begin{align}
-\mathcal{J}(\mathbf{x}_t, \theta_t, s) &= \sum_{k=1}^K \omega_k \Big[
-\mathcal{L}_k(\hat{\mathbf{x}}_k, \hat{\theta}_k)
-- \gamma_s \big(\log s - \hat{\mu}_k^*(\hat{\mathbf{x}}_k, \hat{\theta}_k)\big)^2
-\Big] \nonumber\\
-&\quad - \lambda_{\mathrm{bar}} \sum_{k=2}^K \mathcal{C}_{\mathrm{wall}}(\hat{\mathbf{x}}_{k-1}, \hat{\mathbf{x}}_k).
-\label{eq:submap}
-\end{align}
-Open doorways satisfy $B(\mathbf{x}) \ge b_{\min}$ and incur zero barrier cost, whereas chords crossing structural walls are rejected. Initialized from the sharpest local ray peak within the top submap basin, continuous elastic optimization refines $\{(\mathbf{x}_k, \theta_k)\}_{k=1}^K$ and scale $s > 0$ jointly under the Huber loss $\rho_\delta(\cdot)$~\cite{huber1964} and odometry covariance $\bm{\Sigma}$~\cite{kummerle2011g2o}:
+On sequential streams with relative odometry $\{\Delta\mathbf{p}_k^{\mathrm{vo}}\}$, recursive grid filters~\cite{thrun2005probabilistic,f3loc} convolve gridded beliefs with motion noise at every step, diffusing probability mass across thin walls. PlanMap avoids Markov grid diffusion. Over a sliding window of $K$ keyframes, each candidate $(\mathbf{x}_t, \theta_t, s) \in \mathrm{Sim}(2)$ places past keyframes via scaled odometry, gathers their single frame scores $\mathcal{L}_k$ and scale agreement with $\hat{\mu}_k^*$, and rejects interframe chords that cross structural walls ($B(\mathbf{x}) = 0$) while leaving open doorways ($B(\mathbf{x}) > 0$) unpenalized. Starting from the sharpest ray peak inside the top submap basin, we jointly refine keyframe poses $\{(\mathbf{x}_k, \theta_k)\}_{k=1}^K$ (with relative steps $\Delta\mathbf{p}_k$) and global scale $s > 0$ under a continuous Huber loss $\rho_\delta(\cdot)$~\cite{huber1964} and odometry stiffness $\kappa_{\mathrm{vo}}$~\cite{kummerle2011g2o}:
 \begin{align}
 \min_{\{(\mathbf{x}_k, \theta_k)\},\, s > 0}\; &\sum_{k=1}^K \sum_{i=1}^V w_{k,i}\,\rho_\delta\!\big(s\,r_{k,i} - D(\mathbf{x}_k, \theta_k + \phi_i)\big) \nonumber\\
-&\quad + \kappa_{\mathrm{vo}} \sum_{k=2}^K \big\|\Delta\mathbf{p}_{k,k-1}(\mathbf{x},\theta) - \Delta\mathbf{p}_{k,k-1}^{\mathrm{vo}}\big\|_{\bm{\Sigma}}^2.
+&\quad + \kappa_{\mathrm{vo}} \sum_{k=2}^K \big\|\Delta\mathbf{p}_k - \Delta\mathbf{p}_k^{\mathrm{vo}}\big\|_{\bm{\Sigma}}^2.
 \label{eq:elastic}
 \end{align}
-This continuous objective absorbs odometry scale and heading drift directly into the floorplan geometry.
+This continuous objective absorbs odometry scale and heading drift directly into the floorplan walls.
 
 %%%%%%%%% 4. EXPERIMENTS
 \section{Experiments}
@@ -231,16 +190,25 @@ We evaluate PlanMap across synthetic apartments, multi room homes, glass walled 
 Structured3D~\cite{structured3d} comprises all $150$ official perspective test scenes ($80^\circ$ FOV, $n{=}1{,}002$) and $100$ panorama test scenes ($n{=}672$). Gibson~\cite{gibson,f3loc} evaluates all $9$ official test homes on sequential trajectories (\texttt{gibson\_t}) and static snapshots (\texttt{gibson\_f}). UCSC PALMS+~\cite{palmsplus} tests $79$ smartphone sweeps across four 100 meter university buildings (\texttt{BE, E2, PS, SVC}). Finally, ETH Zurich's LaMAR LIN~\cite{lamar} evaluates handheld \texttt{iPhone} and head mounted \texttt{HoloLens} walks across a $166\text{\,m}\times 274\text{\,m}$ shopping district against a 2D directory compiled solely from offline mapping sessions.
 
 \paragraph{Evaluation and defaults.}
-Following standard protocols~\cite{f3loc,palmsplus,lamar}, we report pose recall within $0.5\text{\,m}$, $1.0\text{\,m}$ (with $30^\circ$ heading tolerance where applicable), and $5.0\text{\,m}$ on urban walks, alongside median error and trajectory RMSE. Unless noted, PlanMap pairs focal calibrated \texttt{DepthPro}~\cite{depthpro} with prefix cached \texttt{Qwen3.8} \texttt{27B}~\cite{qwen3} on one NVIDIA A100 GPU using identical ray physics parameters across all datasets: $(\lambda_t, \lambda_s){=}(3.4, 0.95)$ ($q{=}0.22$), $\sigma_n{=}0.35$, $(\gamma_g,\gamma_d,\gamma_c){=}(0.55,0.35,0.35)$, and $(\eta_g,\eta_d){=}(0.85,0.55)$. To test $\mathrm{Sim}(2)$ invariance ($\beta_s{=}0$), floorplans are rasterized as unscaled PNG images stretched by $73.4\times$. Complete prompt templates and scene breakdowns appear in Appendices~\ref{sec:app_prompts} and~\ref{sec:app_tables}.
+Following standard protocols~\cite{f3loc,palmsplus,lamar}, we report pose recall within $0.5\text{\,m}$, $1.0\text{\,m}$ (with $30^\circ$ heading tolerance where applicable), and $5.0\text{\,m}$ on urban walks, alongside median error and trajectory RMSE. Across all benchmarks, PlanMap pairs focal calibrated \texttt{DepthPro}~\cite{depthpro} with prefix cached \texttt{Qwen3.8} \texttt{27B}~\cite{qwen3} on one NVIDIA A100 GPU using identical ray weights $(\lambda_t, \lambda_s){=}(3.4, 0.95)$ ($q{=}0.22$). To test $\mathrm{Sim}(2)$ scale invariance, floorplans are rasterized as unscaled PNG images stretched by $73.4\times$. Complete prompt templates and scene breakdowns appear in Appendices~\ref{sec:app_prompts} and~\ref{sec:app_tables}.
 
 \subsection{Comparisons on Public Benchmarks}
 \label{subsec:system_comparison}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig/fig4_gibson_palms.pdf}
+\vspace{-2.2mm}
+\caption{\textbf{Sequential home trajectories and 100 meter glass campus buildings.} \textbf{(a)} On Gibson \texttt{Stokes}, elastic submap optimization eliminates corridor drift ($0.14\text{\,m}$ vs.\ $8.2\text{\,m}$ without surface physics). \textbf{(b, c)} On UCSC PALMS+ \texttt{BE} and \texttt{PS}, analytical 3D normals and five sector glass opacity prevent $42\text{\,m}$ to $51\text{\,m}$ curtain wall pass through failures without manual glass masks.}
+\label{fig:gibson_palms}
+\vspace{-2.0mm}
+\end{figure*}
 
 \begin{table}[!htb]
 \centering
 \caption{\textbf{Structured3D benchmark} across all 150 perspective scenes ($n{=}1{,}002$) and 100 panorama scenes ($n{=}672$). Gray rows denote in domain networks trained on 3,000 apartments with extra semantic supervision.}
 \label{tab:main_s3d}
-\vspace{-1.4mm}
+\vspace{-1.2mm}
 \tablestyle{2.0pt}{1.07}
 \begin{tabular}{llcccc}
 method & setting & R@0.5 & R@1.0 & 1m30$^\circ$ & Med \\
@@ -262,20 +230,11 @@ PlanMap (PNG) & Zero $\mathrm{Sim}(2)$ & \textbf{60.3} & \textbf{69.2} & \textbf
 \baseline{PlanMap (Ours)} & \baseline{Zero $SE(2)$} & \baseline{57.4} & \baseline{67.7} & \baseline{66.5} & \baseline{0.40} \\
 \deemph{PlanMap Top 6} & \deemph{Zero $SE(2)$} & \deemph{75.2} & \deemph{87.5} & \deemph{87.5} & \deemph{0.30} \\
 \end{tabular}
-\vspace{-2.2mm}
+\vspace{-1.4mm}
 \end{table}
 
 \paragraph{Structured3D.}
 Table~\ref{tab:main_s3d} compares zero shot PlanMap against supervised networks trained on 3,000 Structured3D apartments. Pure wall geometry with 3D surface normals reaches only $13.2\%$ single view recall because bedrooms and hallways frequently repeat across an apartment (Figure~\ref{fig:s3d_gallery}). Compiling blueprint room labels and five sector apertures lifts zero shot PlanMap to $38.6\%$ at $1\text{\,m}/30^\circ$ ($41.3\%$ at $1.0\text{\,m}$), outperforming supervised F3Loc ($25.8\%$) by $12.8$ points and matching 50 epoch UnLoc ($37.6\%$). Even when the blueprint is given only as an unscaled $73.4\times$ PNG image ($\mathrm{Sim}(2)$), single view PlanMap reaches $30.1\%$, still ahead of metric supervised F3Loc. On $360^\circ$ panoramas, unscaled $\mathrm{Sim}(2)$ reaches $67.6\%$ ($0.35\text{\,m}$ median error), matching calibrated $SE(2)$ ($66.5\%$).
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{fig/fig4_gibson_palms.pdf}
-\vspace{-2.8mm}
-\caption{\textbf{Sequential home trajectories and 100 meter glass campus buildings.} \textbf{(a)} On Gibson \texttt{Stokes}, elastic submap optimization eliminates corridor drift ($0.14\text{\,m}$ vs.\ $8.2\text{\,m}$ without surface physics). \textbf{(b, c)} On UCSC PALMS+ \texttt{BE} and \texttt{PS}, analytical 3D normals and five sector glass opacity prevent $42\text{\,m}$ to $51\text{\,m}$ curtain wall pass through failures without manual glass masks.}
-\label{fig:gibson_palms}
-\vspace{-3.0mm}
-\end{figure*}
 
 \begin{table}[!htb]
 \centering
@@ -367,7 +326,7 @@ We now dissect each design choice of PlanMap across depth backbones, spatial gra
 
 Table~\ref{tab:ab_factors} and Figure~\ref{fig:vlm_diag} isolate the contribution of each compiled field and compare visual prompting granularities across all 1,002 Structured3D perspective queries and 672 panoramas. Pure wall geometry with 3D surface normals reaches only $13.2\%$ single view recall ($24.1\%$ metric panorama) because bedrooms, bathrooms, and corridors frequently repeat with nearly identical wall dimensions.
 
-Notably, drawing 9 narrow ray markers~\cite{som} directly onto the $512\text{\,px}$ image degrades recall below pure geometry ($13.2\% \to 10.0\%$). As shown in Figure~\ref{fig:vlm_diag}a and c, a $512\text{\,px}$ frame spans only $18$ horizontal $28\times 28$ ViT patches~\cite{vit}, so adjacent $10^\circ$ markers fall inside the same visual token while physically covering narrow door jambs. Querying five undefaced horizontal fifths ($\sim\!3.6$ patches per fifth, Eq.~\eqref{eq:ap5}) respects ViT token resolution, cuts suffix count by $2.5\times$, and lifts single view recall to $24.8\%$ ($+29.4$ points on unscaled panoramas, $28.6\% \to 58.0\%$). Adding compiled frustum zone visibility (Eq.~\eqref{eq:zone_ll}) raises single view recall to $35.4\%$, and combining all cues reaches $38.6\%$ ($66.5\%$ metric panorama, $67.6\%$ unscaled PNG panorama).
+Notably, drawing 9 narrow ray markers~\cite{som} directly onto the $512\text{\,px}$ image degrades recall below pure geometry ($13.2\% \to 10.0\%$). As shown in Figure~\ref{fig:vlm_diag}a and c, a $512\text{\,px}$ frame spans only $18$ horizontal $28\times 28$ ViT patches~\cite{vit}, so adjacent $10^\circ$ markers fall inside the same visual token while physically covering narrow door jambs. Querying five undefaced horizontal fifths ($\sim\!3.6$ patches per fifth) in Eq.~\eqref{eq:sem_ll} respects ViT token resolution, cuts suffix count by $2.5\times$, and lifts single view recall to $24.8\%$ ($+29.4$ points on unscaled panoramas, $28.6\% \to 58.0\%$). Adding compiled frustum zone visibility raises single view recall to $35.4\%$, and combining all cues reaches $38.6\%$ ($66.5\%$ metric panorama, $67.6\%$ unscaled PNG panorama).
 
 \begin{table}[!htb]
 \centering
@@ -505,10 +464,9 @@ Asymmetric + 3D Normal & 10.1 & 24.1 & 34.2 & 50.0 \\
 Rigid Submap Gather & 11.6/38.4 & 34.6/71.8 & 40.5/91.9 & 29.7/73.0 \\
 \baseline{Elastic $\mathrm{Sim}(2)$ (Ours)} & \baseline{\textbf{32.8}/\textbf{61.2}} & \baseline{\textbf{59.0}/\textbf{88.5}} & \baseline{\textbf{70.3}/\textbf{100}} & \baseline{\textbf{56.8}/\textbf{89.2}} \\
 \end{tabular}
-\vspace{-4.2mm}
+\vspace{-2.0mm}
 \end{table}
 
-\vspace{-1.2mm}
 %%%%%%%%% 6. DISCUSSION AND CONCLUSION
 \section{Discussion and Conclusion}
 \label{sec:conclusion}
@@ -546,33 +504,33 @@ We report all uses of LLMs and VLMs in this work. Open source VLMs (\texttt{Qwen
 We establish two formal properties of the scale covariant ray model in Section~\ref{subsec:physics}: its two sided outlier breakdown bounds under simultaneous indoor clutter and glass pass through (Proposition~1), and its exact joint scale invariance and freedom from alcove collapse on unscaled maps (Proposition~2).
 
 \paragraph{Proposition 1 (Two sided breakdown bounds of weighted quantile scale estimation).}
-\emph{At a true pose $(\mathbf{x}, \theta)$ with true log scale $\mu^\star = \log s^\star$, partition the $V$ rays into clean solid wall hits $\mathcal{W}$ satisfying $u_i = \mu^\star + \varepsilon_i$ with $|\varepsilon_i| \le \delta$, foreground clutter rays $\mathcal{C}$ shortened by occluders ($r_i < e^{-\delta} d_i / s^\star$, hence $u_i > \mu^\star + \delta$), and transparent glass or open portal rays $\mathcal{G}$ passing beyond the mapped wall ($r_i > e^{\delta} d_i / s^\star$, hence $u_i < \mu^\star - \delta$). Let $W_{\mathcal{A}} = \sum_{i \in \mathcal{A}} w_i / \sum_{j=1}^V w_j$ denote normalized weight mass for $\mathcal{A} \in \{\mathcal{W}, \mathcal{C}, \mathcal{G}\}$. For quantile level $q = \lambda_s / (\lambda_t + \lambda_s) \in (0, 1)$, the closed form estimator $\hat{\mu}_0(\mathbf{x},\theta)$ in Eq.~\eqref{eq:quantile} satisfies $|\hat{\mu}_0(\mathbf{x},\theta) - \mu^\star| \le \delta$ whenever}
+\emph{At a true pose $(\mathbf{x}, \theta)$ with true log scale $\mu^\star = \log s^\star$, partition the $V$ rays into clean solid wall hits $\mathcal{W}$ satisfying $u_i = \mu^\star + \varepsilon_i$ with $|\varepsilon_i| \le \delta$, foreground clutter rays $\mathcal{C}$ shortened by occluders ($r_i < e^{-\delta} d_i / s^\star$, hence $u_i > \mu^\star + \delta$), and transparent glass or open portal rays $\mathcal{G}$ passing beyond the mapped wall ($r_i > e^{\delta} d_i / s^\star$, hence $u_i < \mu^\star - \delta$). Let $W_{\mathcal{A}} = \sum_{i \in \mathcal{A}} w_i / \sum_{j=1}^V w_j$ denote normalized weight mass for $\mathcal{A} \in \{\mathcal{W}, \mathcal{C}, \mathcal{G}\}$. For quantile level $q = \lambda_s / (\lambda_t + \lambda_s) \in (0, 1)$, the closed form estimator $\hat{\mu}(\mathbf{x},\theta)$ in Eq.~\eqref{eq:quantile} satisfies $|\hat{\mu}(\mathbf{x},\theta) - \mu^\star| \le \delta$ whenever}
 \begin{equation}
 W_{\mathcal{G}} < q \qquad \text{and} \qquad W_{\mathcal{C}} < 1 - q,
 \label{eq:app_breakdown}
 \end{equation}
 \emph{regardless of how severely clutter shortens $r_i \to 0$ or glass elongates $r_i \to \infty$. By contrast, the weighted least squares estimator $\hat{\mu}_{\mathrm{LS}} = \sum_{i=1}^V w_i u_i / \sum_{i=1}^V w_i$ incurs unbounded bias as $\max_{i \in \mathcal{C}} u_i \to \infty$.}
 
-\emph{Proof.} By subgradient optimality of the convex check objective $J(\mu) = \sum_{i=1}^V w_i [\lambda_t [\mu - u_i]_+ + \lambda_s [u_i - \mu]_+]$~\cite{koenker1978}, $0 \in \partial J(\hat{\mu}_0)$ holds if and only if
+\emph{Proof.} By subgradient optimality of the convex check objective $J(\mu) = \sum_{i=1}^V w_i [\lambda_t [\mu - u_i]_+ + \lambda_s [u_i - \mu]_+]$~\cite{koenker1978}, $0 \in \partial J(\hat{\mu})$ holds if and only if
 \begin{equation}
-\sum_{i:\, u_i < \hat{\mu}_0} w_i \;\le\; q \sum_{j=1}^V w_j \;\le\; \sum_{i:\, u_i \le \hat{\mu}_0} w_i.
+\sum_{i:\, u_i < \hat{\mu}} w_i \;\le\; q \sum_{j=1}^V w_j \;\le\; \sum_{i:\, u_i \le \hat{\mu}} w_i.
 \label{eq:app_subgrad}
 \end{equation}
-Suppose $\hat{\mu}_0 < \mu^\star - \delta$. Because every ray in $\mathcal{W} \cup \mathcal{C}$ satisfies $u_i \ge \mu^\star - \delta > \hat{\mu}_0$, we have $\{i : u_i \le \hat{\mu}_0\} \subseteq \mathcal{G}$, which implies $\sum_{u_i \le \hat{\mu}_0} w_i / \sum_j w_j \le W_{\mathcal{G}} < q$, contradicting the right inequality of Eq.~\eqref{eq:app_subgrad}. Symmetrically, suppose $\hat{\mu}_0 > \mu^\star + \delta$. Every ray in $\mathcal{G} \cup \mathcal{W}$ satisfies $u_i \le \mu^\star + \delta < \hat{\mu}_0$, so $\{i : u_i \ge \hat{\mu}_0\} \subseteq \mathcal{C}$ and thus $\sum_{u_i < \hat{\mu}_0} w_i / \sum_j w_j \ge 1 - W_{\mathcal{C}} > q$, contradicting the left inequality of Eq.~\eqref{eq:app_subgrad}. Hence $|\hat{\mu}_0 - \mu^\star| \le \delta$. Setting $(\lambda_t, \lambda_s) = (3.4, 0.95)$ gives $q = 0.218$, tolerating up to $78.2\%$ weighted foreground clutter mass alongside $21.8\%$ glass pass through mass, whereas the standard median ($q = 0.50$) breaks down once $W_{\mathcal{C}} \ge 0.50$. $\square$
+Suppose $\hat{\mu} < \mu^\star - \delta$. Because every ray in $\mathcal{W} \cup \mathcal{C}$ satisfies $u_i \ge \mu^\star - \delta > \hat{\mu}$, we have $\{i : u_i \le \hat{\mu}\} \subseteq \mathcal{G}$, which implies $\sum_{u_i \le \hat{\mu}} w_i / \sum_j w_j \le W_{\mathcal{G}} < q$, contradicting the right inequality of Eq.~\eqref{eq:app_subgrad}. Symmetrically, suppose $\hat{\mu} > \mu^\star + \delta$. Every ray in $\mathcal{G} \cup \mathcal{W}$ satisfies $u_i \le \mu^\star + \delta < \hat{\mu}$, so $\{i : u_i \ge \hat{\mu}\} \subseteq \mathcal{C}$ and thus $\sum_{u_i < \hat{\mu}} w_i / \sum_j w_j \ge 1 - W_{\mathcal{C}} > q$, contradicting the left inequality of Eq.~\eqref{eq:app_subgrad}. Hence $|\hat{\mu} - \mu^\star| \le \delta$. Setting $(\lambda_t, \lambda_s) = (3.4, 0.95)$ gives $q = 0.218$, tolerating up to $78.2\%$ weighted foreground clutter mass alongside $21.8\%$ glass pass through mass, whereas the standard median ($q = 0.50$) breaks down once $W_{\mathcal{C}} \ge 0.50$. $\square$
 
 \paragraph{Proposition 2 (Joint $\mathrm{Sim}(2)$ scale invariance and alcove stability).}
-\emph{Under $\beta_s = 0$ and normalizer $\eta(\hat{s}^*) = \hat{s}^* r_{\mathrm{ref}}$ with $r_{\mathrm{ref}} = \operatorname{quantile}_{0.45}(\{r_i\}_{i=1}^V)$, the ray log likelihood $\mathcal{L}_{\mathrm{ray}}(\mathbf{x},\theta)$ in Eq.~\eqref{eq:ray_ll} is strictly invariant under independent rescalings $(r_i, D) \mapsto (c_1 r_i, c_2 D)$ for all $c_1, c_2 > 0$. Conversely, under a fixed map normalizer $\eta_0 \equiv \ell_0 > 0$, any boundary cell $\mathbf{x}_{\partial}$ with $\max_i d_i(\mathbf{x}_{\partial}, \theta) < \tau \ell_0$ admits the degenerate limit $\lim_{s \to 0^+} \mathcal{L}_{\mathrm{ray}}^{\mathrm{fixed}}(\mathbf{x}_{\partial}, \theta; s) = \alpha_h \ge \mathcal{L}_{\mathrm{ray}}^{\mathrm{fixed}}(\mathbf{x}^\star, \theta^\star; s^\star)$ whenever clutter is present at the true pose.}
+\emph{On unscaled $\mathrm{Sim}(2)$ maps with normalizer $\eta(\hat{s}^*) = \hat{s}^* r_{\mathrm{ref}}$ and $r_{\mathrm{ref}} = \operatorname{quantile}_{0.45}(\{r_i\}_{i=1}^V)$, the ray log likelihood $\mathcal{L}_{\mathrm{ray}}(\mathbf{x},\theta)$ in Eq.~\eqref{eq:ray_ll} is strictly invariant under independent rescalings $(r_i, D) \mapsto (c_1 r_i, c_2 D)$ for all $c_1, c_2 > 0$. Conversely, under a fixed map normalizer $\eta_0 \equiv \ell_0 > 0$, any boundary cell $\mathbf{x}_{\partial}$ with $\max_i d_i(\mathbf{x}_{\partial}, \theta) < \tau \ell_0$ admits the degenerate limit $\lim_{s \to 0^+} \mathcal{L}_{\mathrm{ray}}^{\mathrm{fixed}}(\mathbf{x}_{\partial}, \theta; s) = \alpha_h \ge \mathcal{L}_{\mathrm{ray}}^{\mathrm{fixed}}(\mathbf{x}^\star, \theta^\star; s^\star)$ whenever clutter is present at the true pose.}
 
-\emph{Proof.} Rescaling $(r_i, D) \mapsto (c_1 r_i, c_2 D)$ leaves surface normals $\mathbf{n}(u,v)$ in Eq.~\eqref{eq:normals} and weights $(w_i, o_i)$ unchanged, shifts $u_i \mapsto u_i + \log(c_2 / c_1)$, and shifts both $\hat{\mu}_0$ and $\hat{\mu}^*$ (at $\beta_s = 0$) by $+\log(c_2 / c_1)$ via translation equivariance of quantiles and trimmed means. Thus $\hat{s}^* \mapsto (c_2 / c_1)\hat{s}^*$ and $r_{\mathrm{ref}} \mapsto c_1 r_{\mathrm{ref}}$. Substituting into $\tilde{\delta}_i$ gives
+\emph{Proof.} Rescaling $(r_i, D) \mapsto (c_1 r_i, c_2 D)$ leaves 3D surface normals $\mathbf{n}(u,v)$ and weights $(w_i, o_i)$ unchanged (Section~\ref{subsec:physics}), shifts $u_i \mapsto u_i + \log(c_2 / c_1)$, and shifts both $\hat{\mu}$ in Eq.~\eqref{eq:quantile} and its trimmed inlier mean $\hat{\mu}^*$ by $+\log(c_2 / c_1)$ via translation equivariance of quantiles and weighted means. Thus $\hat{s}^* \mapsto (c_2 / c_1)\hat{s}^*$ and $r_{\mathrm{ref}} \mapsto c_1 r_{\mathrm{ref}}$. Substituting into $\tilde{\delta}_i$ gives
 \begin{equation}
-\tilde{\delta}_i' = \frac{(c_2 / c_1)\hat{s}^* (c_1 r_i) - c_2 d_i(\mathbf{x},\theta)}{(c_2 / c_1)\hat{s}^* (c_1 r_{\mathrm{ref}})} = \frac{\hat{s}^* r_i - d_i(\mathbf{x},\theta)}{\hat{s}^* r_{\mathrm{ref}}} = \tilde{\delta}_i,
+\frac{(c_2 / c_1)\hat{s}^* (c_1 r_i) - c_2 d_i}{(c_2 / c_1)\hat{s}^* (c_1 r_{\mathrm{ref}})} = \frac{\hat{s}^* r_i - d_i}{\hat{s}^* r_{\mathrm{ref}}} = \tilde{\delta}_i,
 \end{equation}
 leaving Eq.~\eqref{eq:ray_ll} identical at every $(\mathbf{x},\theta)$. By contrast, if $\eta_0 \equiv \ell_0$ is fixed in map units and $\max_i d_i(\mathbf{x}_{\partial}, \theta) = \epsilon \ll \tau \ell_0$, taking $s \to 0^+$ drives $|\delta_i| = |s r_i - d_i| / \ell_0 \to d_i / \ell_0 < \tau$, eliminating both hinge penalties while $\exp(-\delta_i^2 / 2\sigma_r^2) \to 1$, causing false alcove collapse. Scaling $\eta(\hat{s}^*)$ linearly with $\hat{s}^*$ keeps $\lim_{s \to 0^+} \tilde{\delta}_i = -\infty$, penalizing degenerate corner shrinkage. $\square$
 
 \section{Compiled VLM Prompts and Urban Directory Construction}
 \label{sec:app_prompts}
 
-PlanMap never asks a VLM to read a 2D floorplan image or output numeric pose coordinates. Instead, $\mathcal{C}(\mathcal{M})$ translates $\mathcal{M}$ offline into a compact list of binary visual predicates $\mathcal{Q}(\mathcal{M})$ evaluated in one cached forward prefill (`0` generated tokens), supplemented on urban street maps by a single concise scene text query. Table~\ref{tab:app_tiers} summarizes all three map compilation tiers, and Prompts 1 to 3 reproduce the exact text templates executed in our codebase across \texttt{Qwen2.5} \texttt{3B}, \texttt{Qwen2.5} \texttt{7B}, and \texttt{Qwen3.8} \texttt{27B}.
+PlanMap never asks a VLM to read a 2D floorplan image or output numeric pose coordinates. Instead, $\mathcal{C}(\mathcal{M})$ translates $\mathcal{M}$ offline into a compact list of binary visual predicates $\mathcal{Q}(\mathcal{M})$ evaluated in one cached forward prefill ($0$ generated tokens), supplemented on urban street maps by a single concise scene text query. Table~\ref{tab:app_tiers} summarizes all three map compilation tiers, and Prompts 1 to 3 reproduce the exact text templates executed in our codebase across \texttt{Qwen2.5} \texttt{3B}, \texttt{Qwen2.5} \texttt{7B}, and \texttt{Qwen3.8} \texttt{27B}.
 
 \begin{table}[!htb]
 \centering
@@ -583,9 +541,9 @@ PlanMap never asks a VLM to read a 2D floorplan image or output numeric pose coo
 \begin{tabular}{lllc}
 tier & map input & compiled fields & $|\mathcal{Q}|$ \\
 \shline
-Tier 1 & CAD polygons & $B(\mathbf{x})$, $A_{5,c}$, room $v_m$ & $19$ to $25$ \\
-Tier 2 & Bare wall grid & $B(\mathbf{x})$, $A_{5,c}$, clearance $v_m$ & $17$ \\
-Tier 3 & Street map + views & $B(\mathbf{x})$, retail $v_m$, POI $V_{\mathrm{los}}$ & $23{+}$text \\
+Tier 1 & CAD polygons & $B(\mathbf{x})$, $A_{k,c}$, room $v_m$ & $19$ to $25$ \\
+Tier 2 & Bare wall grid & $B(\mathbf{x})$, $A_{k,c}$, clearance $v_m$ & $17$ \\
+Tier 3 & Street map + views & $B(\mathbf{x})$, retail $v_m$, POI $V_l$ & $23{+}$text \\
 \end{tabular}
 \vspace{-2.0mm}
 \end{table}
